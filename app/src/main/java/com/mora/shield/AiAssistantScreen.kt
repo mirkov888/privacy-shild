@@ -19,6 +19,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -61,6 +62,15 @@ fun AiAssistantScreen() {
 
     val chatTurns = remember { mutableStateListOf<GeminiAi.Turn>() }
     var chatInput by remember { mutableStateOf("") }
+
+    // Teks yang dikirim dari layar lain (mis. output Terminal) untuk dijelaskan.
+    LaunchedEffect(Unit) {
+        Store.pendingExplain?.let { text ->
+            exInput = text
+            mode = 1
+            Store.pendingExplain = null
+        }
+    }
 
     fun run(block: suspend () -> Result<String>, onOk: (String) -> Unit) {
         if (busy) return

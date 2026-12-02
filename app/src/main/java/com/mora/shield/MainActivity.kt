@@ -142,6 +142,14 @@ fun MoraApp() {
     // Sub-layar (indeks >= 4) dibuka dari "Lainnya" (3): Back kembali ke sana, bukan keluar aplikasi.
     BackHandler(enabled = selectedTab >= 4) { selectedTab = 3 }
 
+    // Navigasi programatik (mis. tombol "Jelaskan AI" dari Terminal).
+    LaunchedEffect(Store.requestedTab) {
+        Store.requestedTab?.let {
+            selectedTab = it
+            Store.requestedTab = null
+        }
+    }
+
     val snackbarHostState = remember {
         SnackbarHostState()
     }
