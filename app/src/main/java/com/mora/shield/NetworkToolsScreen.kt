@@ -12,15 +12,20 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -39,9 +44,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -54,9 +62,9 @@ import java.util.Locale
 
 // =====================================================
 // JARINGAN & WiFi
-// Kecepatan real-time (TrafficStats), info koneksi aktif
-// (WiFi / seluler / Ethernet RJ45), dan pengaturan WiFi
-// lewat root (`svc wifi`, `cmd wifi`).
+// Kecepatan real-time (TrafficStats), tes kecepatan aktif,
+// info koneksi (WiFi / seluler / Ethernet RJ45), dan
+// pengaturan WiFi lewat root (`svc wifi`, `cmd wifi`).
 // =====================================================
 
 private data class LinkInfo(
@@ -82,17 +90,17 @@ private data class ScanEntry(
 
 private data class SavedNetwork(val id: String, val ssid: String, val security: String)
 
-private fun formatSpeed(bytesPerSec: Long): String {
-    if (bytesPerSec < 0) return "-"
-    val mbps = bytesPerSec * 8.0 / 1_000_000.0
-    val base = when {
-        bytesPerSec >= 1_000_000_000 -> String.format(Locale.US, "%.2f GB/s", bytesPerSec / 1e9)
-        bytesPerSec >= 1_000_000 -> String.format(Locale.US, "%.2f MB/s", bytesPerSec / 1e6)
-        bytesPerSec >= 1_000 -> String.format(Locale.US, "%.1f KB/s", bytesPerSec / 1e3)
-        else -> "$bytesPerSec B/s"
-    }
-    return if (bytesPerSec >= 125_000) "$base (${String.format(Locale.US, "%.1f", mbps)} Mbps)" else base
+/** Pisahkan nilai dan satuan kecepatan untuk tampilan besar: ("12.4", "MB/s"). */
+private fun speedParts(bytesPerSec: Long): Pair<String, String> = when {
+    bytesPerSec < 0 -> "-" to ""
+    bytesPerSec >= 1_000_000_000 -> String.format(Locale.US, "%.2f", bytesPerSec / 1e9) to "GB/s"
+    bytesPerSec >= 1_000_000 -> String.format(Locale.US, "%.2f", bytesPerSec / 1e6) to "MB/s"
+    bytesPerSec >= 1_000 -> String.format(Locale.US, "%.1f", bytesPerSec / 1e3) to "KB/s"
+    else -> "$bytesPerSec" to "B/s"
 }
+
+private fun mbpsOf(bytesPerSec: Long): String =
+    String.format(Locale.US, "%.1f Mbps", bytesPerSec * 8.0 / 1_000_000.0)
 
 private fun bandLabel(frequencyMhz: Int): String = when {
     frequencyMhz >= 5_900 -> "6 GHz"
@@ -210,9 +218,6 @@ private fun measureUploadMbps(onProgress: (Long, Double) -> Unit): Double {
     }
 }
 
-private fun formatMbps(mbps: Double): String =
-    String.format(Locale.US, "%.1f Mbps (%.2f MB/s)", mbps, mbps / 8.0)
-
 private fun readLinkInfo(context: Context): LinkInfo {
     val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
     val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
@@ -284,6 +289,96 @@ private fun parseSavedNetworks(output: String): List<SavedNetwork> {
         }
     }
     return out
+}
+
+// ---------- Komponen UI ----------
+
+@Composable
+private fun NetCard(content: @Composable () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
+    }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+}
+
+@Composable
+private fun InfoRow(label: String, value: String) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(110.dp)
+        )
+        Text(value, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun SpeedReadout(label: String, bps: Long, color: Color, modifier: Modifier = Modifier) {
+    val (value, unit) = speedParts(bps)
+    Column(modifier) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(value, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = color)
+            Spacer(Modifier.width(4.dp))
+            Text(unit, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Text(mbpsOf(bps), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun StatTile(label: String, value: String, modifier: Modifier = Modifier) {
+    Card(
+        modifier = modifier,
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.6f))
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(vertical = 12.dp, horizontal = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun SignalBars(levelDbm: Int) {
+    val filled = when {
+        levelDbm >= -50 -> 4
+        levelDbm >= -60 -> 3
+        levelDbm >= -70 -> 2
+        levelDbm >= -80 -> 1
+        else -> 0
+    }
+    val onColor = MaterialTheme.colorScheme.primary
+    val offColor = MaterialTheme.colorScheme.outlineVariant
+    Canvas(Modifier.width(22.dp).height(16.dp)) {
+        val barWidth = size.width / 7f
+        for (i in 0 until 4) {
+            val barHeight = size.height * (0.35f + 0.22f * i)
+            drawRect(
+                color = if (i < filled) onColor else offColor,
+                topLeft = Offset(i * barWidth * 1.75f, size.height - barHeight),
+                size = androidx.compose.ui.geometry.Size(barWidth, barHeight)
+            )
+        }
+    }
 }
 
 @Composable
@@ -367,42 +462,76 @@ fun NetworkToolsScreen() {
 
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item { Text("Jaringan & WiFi", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Jaringan & WiFi", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text(
+                    "Kecepatan real-time, tes kecepatan, info koneksi, dan pengaturan WiFi.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
 
         // ---------- Kecepatan real-time ----------
         item {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Kecepatan real-time", fontWeight = FontWeight.SemiBold)
-                    if (!trafficSupported) {
+            NetCard {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Kecepatan saat ini", fontWeight = FontWeight.SemiBold)
+                    val transport = link?.transport ?: "—"
+                    Card(
+                        shape = RoundedCornerShape(50),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+                    ) {
                         Text(
-                            "TrafficStats tidak didukung perangkat/ROM ini, kecepatan tidak bisa dihitung.",
-                            style = MaterialTheme.typography.bodySmall,
+                            transport,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+                if (!trafficSupported) {
+                    Text(
+                        "TrafficStats tidak didukung perangkat/ROM ini, kecepatan tidak bisa dihitung.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Row(Modifier.fillMaxWidth()) {
+                        SpeedReadout("↓ Download", downBps, MaterialTheme.colorScheme.primary, Modifier.weight(1f))
+                        SpeedReadout("↑ Upload", upBps, MaterialTheme.colorScheme.tertiary, Modifier.weight(1f))
+                    }
+                    if (history.size >= 2) {
+                        val downColor = MaterialTheme.colorScheme.primary
+                        val upColor = MaterialTheme.colorScheme.tertiary
+                        Canvas(Modifier.fillMaxWidth().height(56.dp)) {
+                            val maxValue = (history.maxOf { maxOf(it.first, it.second) }).coerceAtLeast(1L).toFloat()
+                            val stepX = size.width / (history.size - 1).toFloat()
+                            val downPoints = history.mapIndexed { i, v -> Offset(i * stepX, size.height - (v.first.toFloat() / maxValue * size.height)) }
+                            val upPoints = history.mapIndexed { i, v -> Offset(i * stepX, size.height - (v.second.toFloat() / maxValue * size.height)) }
+                            val fillPath = Path().apply {
+                                moveTo(downPoints.first().x, size.height)
+                                downPoints.forEach { lineTo(it.x, it.y) }
+                                lineTo(downPoints.last().x, size.height)
+                                close()
+                            }
+                            drawPath(fillPath, downColor.copy(alpha = 0.15f))
+                            downPoints.zipWithNext().forEach { (a, b) -> drawLine(downColor, a, b, strokeWidth = 3f) }
+                            upPoints.zipWithNext().forEach { (a, b) -> drawLine(upColor, a, b, strokeWidth = 3f) }
+                        }
+                        Text(
+                            "60 detik terakhir · semua jalur (WiFi, seluler, Ethernet)",
+                            style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                    } else {
-                        Text("↓ Download: ${formatSpeed(downBps)}", style = MaterialTheme.typography.titleMedium)
-                        Text("↑ Upload: ${formatSpeed(upBps)}", style = MaterialTheme.typography.titleMedium)
-                        if (history.size >= 2) {
-                            val downColor = MaterialTheme.colorScheme.primary
-                            val upColor = MaterialTheme.colorScheme.tertiary
-                            Canvas(Modifier.fillMaxWidth().height(48.dp)) {
-                                val maxValue = (history.maxOf { maxOf(it.first, it.second) }).coerceAtLeast(1L).toFloat()
-                                val stepX = size.width / (history.size - 1).toFloat()
-                                val downPoints = history.mapIndexed { i, v -> Offset(i * stepX, size.height - (v.first.toFloat() / maxValue * size.height)) }
-                                val upPoints = history.mapIndexed { i, v -> Offset(i * stepX, size.height - (v.second.toFloat() / maxValue * size.height)) }
-                                downPoints.zipWithNext().forEach { (a, b) -> drawLine(downColor, a, b, strokeWidth = 3f) }
-                                upPoints.zipWithNext().forEach { (a, b) -> drawLine(upColor, a, b, strokeWidth = 3f) }
-                            }
-                            Text(
-                                "Grafik 60 detik terakhir (download / upload). Mencakup semua jalur: WiFi, seluler, dan Ethernet.",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
                     }
                 }
             }
@@ -410,171 +539,182 @@ fun NetworkToolsScreen() {
 
         // ---------- Tes kecepatan aktif ----------
         item {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Tes kecepatan aktif", fontWeight = FontWeight.SemiBold)
-                    Button(
-                        enabled = !testRunning,
-                        onClick = {
-                            testRunning = true
-                            testError = ""
-                            testPingMs = null
-                            testDownMbps = null
-                            testUpMbps = null
-                            testLiveMbps = null
-                            scope.launch {
-                                try {
-                                    testPhase = "Mengukur ping…"
-                                    testPingMs = withContext(Dispatchers.IO) { measurePingMs() }
-                                    testPhase = "Mengukur download…"
-                                    testDownMbps = withContext(Dispatchers.IO) {
-                                        measureDownloadMbps { bytes, seconds ->
-                                            testLiveMbps = if (seconds > 0) bytes * 8.0 / seconds / 1_000_000.0 else null
-                                        }
+            NetCard {
+                Text("Tes kecepatan", fontWeight = FontWeight.SemiBold)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StatTile("Ping (ms)", testPingMs?.toString() ?: "—", Modifier.weight(1f))
+                    StatTile("Download (Mbps)", testDownMbps?.let { String.format(Locale.US, "%.1f", it) } ?: "—", Modifier.weight(1f))
+                    StatTile("Upload (Mbps)", testUpMbps?.let { String.format(Locale.US, "%.1f", it) } ?: "—", Modifier.weight(1f))
+                }
+                Button(
+                    enabled = !testRunning,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        testRunning = true
+                        testError = ""
+                        testPingMs = null
+                        testDownMbps = null
+                        testUpMbps = null
+                        testLiveMbps = null
+                        scope.launch {
+                            try {
+                                testPhase = "Mengukur ping…"
+                                testPingMs = withContext(Dispatchers.IO) { measurePingMs() }
+                                testPhase = "Mengukur download…"
+                                testDownMbps = withContext(Dispatchers.IO) {
+                                    measureDownloadMbps { bytes, seconds ->
+                                        testLiveMbps = if (seconds > 0) bytes * 8.0 / seconds / 1_000_000.0 else null
                                     }
-                                    testLiveMbps = null
-                                    testPhase = "Mengukur upload…"
-                                    testUpMbps = withContext(Dispatchers.IO) {
-                                        measureUploadMbps { bytes, seconds ->
-                                            testLiveMbps = if (seconds > 0) bytes * 8.0 / seconds / 1_000_000.0 else null
-                                        }
-                                    }
-                                    testPhase = "Selesai"
-                                } catch (e: Exception) {
-                                    testError = "Tes gagal: ${e.message ?: "koneksi bermasalah"}"
-                                    testPhase = ""
-                                } finally {
-                                    testLiveMbps = null
-                                    testRunning = false
                                 }
+                                testLiveMbps = null
+                                testPhase = "Mengukur upload…"
+                                testUpMbps = withContext(Dispatchers.IO) {
+                                    measureUploadMbps { bytes, seconds ->
+                                        testLiveMbps = if (seconds > 0) bytes * 8.0 / seconds / 1_000_000.0 else null
+                                    }
+                                }
+                                testPhase = "Selesai"
+                            } catch (e: Exception) {
+                                testError = "Tes gagal: ${e.message ?: "koneksi bermasalah"}"
+                                testPhase = ""
+                            } finally {
+                                testLiveMbps = null
+                                testRunning = false
                             }
                         }
-                    ) { Text(if (testRunning) "Menguji…" else "Mulai tes") }
-                    if (testPhase.isNotBlank()) {
-                        Text(
-                            testPhase + (testLiveMbps?.let { " ${String.format(Locale.US, "%.1f", it)} Mbps" } ?: ""),
-                            style = MaterialTheme.typography.bodyMedium
-                        )
                     }
-                    testPingMs?.let { Text("Ping: $it ms") }
-                    testDownMbps?.let { Text("Download: ${formatMbps(it)}") }
-                    testUpMbps?.let { Text("Upload: ${formatMbps(it)}") }
-                    if (testError.isNotBlank()) {
-                        Text(testError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                    }
+                ) { Text(if (testRunning) "Menguji…" else "Mulai tes") }
+                if (testPhase.isNotBlank()) {
                     Text(
-                        "Tes memakai server publik Cloudflare (unduh hingga 25 MB, unggah 10 MB) lewat jalur aktif saat ini — WiFi, seluler, atau Ethernet. Hasil bisa berbeda dari Speedtest karena server dan metode pengukuran berbeda.",
-                        style = MaterialTheme.typography.labelSmall,
+                        testPhase + (testLiveMbps?.let { " ${String.format(Locale.US, "%.1f", it)} Mbps" } ?: ""),
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                if (testError.isNotBlank()) {
+                    Text(testError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
+                Text(
+                    "Server publik Cloudflare (unduh hingga 25 MB, unggah 10 MB) lewat jalur aktif. Hasil bisa berbeda dari Speedtest karena server dan metode berbeda.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
 
         // ---------- Info koneksi ----------
+        item { SectionTitle("Koneksi aktif") }
         item {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Koneksi aktif", fontWeight = FontWeight.SemiBold)
-                    val info = link
-                    if (info == null) {
-                        Text("Memuat…", style = MaterialTheme.typography.bodySmall)
-                    } else {
-                        Text("Jalur: ${info.transport}")
-                        info.ssid?.let { Text("SSID: $it") }
-                        info.bssid?.let { Text("BSSID: $it", style = MaterialTheme.typography.bodySmall) }
-                        info.rssiDbm?.let { Text("Sinyal: $it dBm${info.signalPercent?.let { p -> " ($p%)" } ?: ""}") }
-                        info.linkSpeedMbps?.let { Text("Link speed: $it Mbps") }
-                        info.frequencyMhz?.let { Text("Frekuensi: $it MHz (${bandLabel(it)})") }
-                        if (info.ips.isNotEmpty()) Text("IP: ${info.ips.joinToString(", ")}")
-                        info.gateway?.let { Text("Gateway: $it") }
-                        if (info.dns.isNotEmpty()) Text("DNS: ${info.dns.joinToString(", ")}")
+            NetCard {
+                val info = link
+                if (info == null) {
+                    Text("Memuat…", style = MaterialTheme.typography.bodySmall)
+                } else {
+                    val rows = mutableListOf<Pair<String, String>>()
+                    rows += "Jalur" to info.transport
+                    info.ssid?.let { rows += "SSID" to it }
+                    info.bssid?.let { rows += "BSSID" to it }
+                    info.rssiDbm?.let { rows += "Sinyal" to "$it dBm${info.signalPercent?.let { p -> " ($p%)" } ?: ""}" }
+                    info.linkSpeedMbps?.let { rows += "Link speed" to "$it Mbps" }
+                    info.frequencyMhz?.let { rows += "Frekuensi" to "$it MHz (${bandLabel(it)})" }
+                    if (info.ips.isNotEmpty()) rows += "IP" to info.ips.joinToString(", ")
+                    info.gateway?.let { rows += "Gateway" to it }
+                    if (info.dns.isNotEmpty()) rows += "DNS" to info.dns.joinToString(", ")
+                    rows.forEachIndexed { index, (label, value) ->
+                        if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        InfoRow(label, value)
                     }
                 }
             }
         }
 
         // ---------- Pengaturan WiFi ----------
-        item { Text("Pengaturan WiFi", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
+        item { SectionTitle("Pengaturan WiFi") }
         item {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
+            NetCard {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column {
                         Text("WiFi", fontWeight = FontWeight.SemiBold)
-                        Switch(
-                            checked = wifiOn == true,
-                            enabled = !busy && wifiOn != null,
-                            onCheckedChange = { target ->
-                                if (rootOk) {
-                                    runRoot(
-                                        if (target) "Menyalakan WiFi" else "Mematikan WiFi",
-                                        if (target) "svc wifi enable" else "svc wifi disable"
-                                    )
-                                } else {
-                                    // Android 10+ memblokir toggle dari aplikasi biasa; buka panel sistem.
-                                    runCatching {
-                                        context.startActivity(
-                                            Intent(Settings.Panel.ACTION_WIFI).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                        )
-                                    }
-                                    status = "Root tidak tersedia, panel WiFi sistem dibuka."
-                                }
-                            }
-                        )
-                    }
-                    if (!rootOk) {
                         Text(
-                            "Root tidak terdeteksi: toggle memakai panel sistem, dan sambung/lupakan jaringan tidak tersedia.",
-                            style = MaterialTheme.typography.labelSmall,
+                            if (wifiOn == true) "Aktif" else "Nonaktif",
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            enabled = !busy,
-                            onClick = {
-                                busy = true
-                                scope.launch {
-                                    val started = withContext(Dispatchers.IO) {
-                                        val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-                                        @Suppress("DEPRECATION")
-                                        runCatching { wm.startScan() }.getOrDefault(false)
-                                    }
-                                    delay(2500)
-                                    scanEntries = withContext(Dispatchers.IO) { readScanResults(context) }
-                                    status = if (started) "Scan selesai: ${scanEntries.size} jaringan ditemukan."
-                                    else "Scan dibatasi Android (throttle) atau izin lokasi belum diberikan; menampilkan hasil terakhir (${scanEntries.size})."
-                                    busy = false
+                    Switch(
+                        checked = wifiOn == true,
+                        enabled = !busy && wifiOn != null,
+                        onCheckedChange = { target ->
+                            if (rootOk) {
+                                runRoot(
+                                    if (target) "Menyalakan WiFi" else "Mematikan WiFi",
+                                    if (target) "svc wifi enable" else "svc wifi disable"
+                                )
+                            } else {
+                                // Android 10+ memblokir toggle dari aplikasi biasa; buka panel sistem.
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(Settings.Panel.ACTION_WIFI).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    )
                                 }
+                                status = "Root tidak tersedia, panel WiFi sistem dibuka."
                             }
-                        ) { Text("Scan WiFi") }
-                        OutlinedButton(
-                            enabled = !busy && rootOk,
-                            onClick = {
-                                runRoot("Memutus WiFi", "cmd wifi disconnect 2>&1") { refreshSaved() }
+                        }
+                    )
+                }
+                if (!rootOk) {
+                    Text(
+                        "Root tidak terdeteksi: toggle memakai panel sistem, dan sambung/lupakan jaringan tidak tersedia.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        enabled = !busy,
+                        onClick = {
+                            busy = true
+                            scope.launch {
+                                val started = withContext(Dispatchers.IO) {
+                                    val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+                                    @Suppress("DEPRECATION")
+                                    runCatching { wm.startScan() }.getOrDefault(false)
+                                }
+                                delay(2500)
+                                scanEntries = withContext(Dispatchers.IO) { readScanResults(context) }
+                                status = if (started) "Scan selesai: ${scanEntries.size} jaringan ditemukan."
+                                else "Scan dibatasi Android (throttle) atau izin lokasi belum diberikan; menampilkan hasil terakhir (${scanEntries.size})."
+                                busy = false
                             }
-                        ) { Text("Putuskan") }
-                    }
-                    if (status.isNotBlank()) {
-                        Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                        }
+                    ) { Text("Scan WiFi") }
+                    OutlinedButton(
+                        enabled = !busy && rootOk,
+                        onClick = {
+                            runRoot("Memutus WiFi", "cmd wifi disconnect 2>&1") { refreshSaved() }
+                        }
+                    ) { Text("Putuskan") }
+                }
+                if (status.isNotBlank()) {
+                    Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
 
         if (scanEntries.isNotEmpty()) {
-            item { Text("Jaringan sekitar", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
+            item { SectionTitle("Jaringan sekitar") }
             items(scanEntries, key = { it.bssid + it.ssid }) { entry ->
-                Card(Modifier.fillMaxWidth()) {
+                NetCard {
                     Row(
-                        Modifier.fillMaxWidth().padding(12.dp),
+                        Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        SignalBars(entry.levelDbm)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(entry.ssid, fontWeight = FontWeight.SemiBold)
                             Text(
@@ -609,7 +749,7 @@ fun NetworkToolsScreen() {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text("Jaringan tersimpan", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                SectionTitle("Jaringan tersimpan")
                 TextButton(enabled = !busy && rootOk, onClick = { refreshSaved() }) { Text("Muat ulang") }
             }
         }
@@ -631,9 +771,9 @@ fun NetworkToolsScreen() {
             }
         } else {
             items(savedNetworks, key = { it.id }) { net ->
-                Card(Modifier.fillMaxWidth()) {
+                NetCard {
                     Row(
-                        Modifier.fillMaxWidth().padding(12.dp),
+                        Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
