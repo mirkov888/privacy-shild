@@ -149,9 +149,10 @@ fun Hero(score: Int) {
         val customBanner by produceState<android.graphics.Bitmap?>(initialValue = null, BannerStore.selectedIndex) {
             value = withContext(Dispatchers.IO) { BannerStore.bitmap(bannerCtx) }
         }
-        if (customBanner != null) {
+        val bannerBitmap = customBanner
+        if (bannerBitmap != null) {
             Image(
-                bitmap = customBanner.asImageBitmap(), contentDescription = "Banner Mora Shield",
+                bitmap = bannerBitmap.asImageBitmap(), contentDescription = "Banner Mora Shield",
                 modifier = Modifier.fillMaxWidth().height(210.dp), contentScale = ContentScale.Crop, alpha = 0.62f
             )
         } else {
