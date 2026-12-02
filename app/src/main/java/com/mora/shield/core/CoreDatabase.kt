@@ -95,6 +95,10 @@ interface CoreDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertEvent(event: ActivityEventEntity): Long
 
+    /** Insert banyak event sekaligus; mengembalikan row id per event (-1 bila diabaikan karena konflik). */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertEvents(events: List<ActivityEventEntity>): List<Long>
+
     @Query("SELECT * FROM activity_events ORDER BY occurredAtMs DESC LIMIT :limit")
     suspend fun recentEvents(limit: Int): List<ActivityEventEntity>
 

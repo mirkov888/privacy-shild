@@ -46,6 +46,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -65,8 +67,12 @@ fun SectionCard(
     ) {
         Column(Modifier.padding(vertical = 16.dp)) {
             Row(
-                Modifier.fillMaxWidth().then(if (collapsible) Modifier.clickable { open = !open } else Modifier)
-                    .padding(horizontal = 16.dp),
+                Modifier.fillMaxWidth().then(
+                    if (collapsible) Modifier
+                        .semantics { stateDescription = if (open) "Terbuka" else "Tertutup" }
+                        .clickable { open = !open }
+                    else Modifier
+                ).padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {

@@ -84,10 +84,21 @@ fun ActivityMonitorScreen(initialSection: String = "DASHBOARD") {
 
     LaunchedEffect(Unit) {
         MoraCore.initialize(context.applicationContext)
+        var tick = 0
         while (true) {
-            val next = withContext(Dispatchers.IO) { loadMonitorSnapshot(context.applicationContext) }
-            snapshot = next
-            loading = false
+            if (tick % 3 == 0) {
+                // Refresh berat tiap 30 detik: daftar aplikasi, per-UID, audit izin, perintah root.
+                snapshot = withContext(Dispatchers.IO) { loadMonitorSnapshot(context.applicationContext) }
+                loading = false
+            } else {
+                // Refresh ringan tiap 10 detik: total TrafficStats saja.
+                snapshot = snapshot.copy(
+                    totalRx = TrafficStats.getTotalRxBytes(),
+                    totalTx = TrafficStats.getTotalTxBytes(),
+                    updatedAt = System.currentTimeMillis()
+                )
+            }
+            tick++
             delay(10_000)
         }
     }

@@ -113,7 +113,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         if (Store.appLock && android.os.SystemClock.elapsedRealtime() - Store.lastPause > 30000L) Store.unlocked = false
 
-        Store.refresh(applicationContext)
+        Store.refresh(applicationContext, force = false)
         Store.startPolling(applicationContext)
     }
 

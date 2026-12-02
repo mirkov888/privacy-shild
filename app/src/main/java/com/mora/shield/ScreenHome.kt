@@ -23,8 +23,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -142,7 +145,10 @@ fun StatusCard() {
 fun Hero(score: Int) {
     val bg = MaterialTheme.colorScheme.background
     Box(Modifier.fillMaxWidth().height(210.dp)) {
-        val customBanner = BannerStore.bitmap(LocalContext.current)
+        val bannerCtx = LocalContext.current
+        val customBanner by produceState<android.graphics.Bitmap?>(initialValue = null, BannerStore.selectedIndex) {
+            value = withContext(Dispatchers.IO) { BannerStore.bitmap(bannerCtx) }
+        }
         if (customBanner != null) {
             Image(
                 bitmap = customBanner.asImageBitmap(), contentDescription = "Banner Mora Shield",

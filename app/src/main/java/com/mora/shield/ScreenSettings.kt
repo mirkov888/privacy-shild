@@ -31,10 +31,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asImageBitmap
-import android.graphics.BitmapFactory
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -82,22 +84,8 @@ private fun BannerSettingsCard() {
             Text("Pilih salah satu dari " + files.size + " gambar:", 
                 style = MaterialTheme.typography.labelLarge)
             files.forEachIndexed { index, file ->
-                val bitmap = remember(file.absolutePath, file.lastModified()) { BitmapFactory.decodeFile(file.absolutePath) }
-                Row(
-                    Modifier.fillMaxWidth().padding(vertical = 5.dp)
-                        .clickable { BannerStore.select(ctx, index + 1) },
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (bitmap != null) Image(bitmap.asImageBitmap(), contentDescription = "Banner " + (index + 1),
-                        modifier = Modifier.width(112.dp).height(64.dp).padding(end = 10.dp), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-                    Column(Modifier.weight(1f)) {
-                        Text("Banner " + (index + 1), style = MaterialTheme.typography.bodyMedium)
-                        Text(file.name, style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                    }
-                    if (BannerStore.selectedIndex == index + 1) {
-                        Text("AKTIF", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
-                    }
+                BannerFileRow(file, index, selected = BannerStore.selectedIndex == index + 1) {
+                    BannerStore.select(ctx, index + 1)
                 }
             }
         } else {
@@ -105,6 +93,29 @@ private fun BannerSettingsCard() {
         }
         if (message.isNotBlank()) Text(message, 
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+    }
+}
+
+@Composable
+private fun BannerFileRow(file: java.io.File, index: Int, selected: Boolean, onSelect: () -> Unit) {
+    val bitmap by produceState<android.graphics.Bitmap?>(initialValue = null, file.absolutePath, file.lastModified()) {
+        value = withContext(Dispatchers.IO) { BannerStore.decodeSampled(file, 256) }
+    }
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 5.dp)
+            .clickable { onSelect() },
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (bitmap != null) Image(bitmap!!.asImageBitmap(), contentDescription = "Banner " + (index + 1),
+            modifier = Modifier.width(112.dp).height(64.dp).padding(end = 10.dp), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+        Column(Modifier.weight(1f)) {
+            Text("Banner " + (index + 1), style = MaterialTheme.typography.bodyMedium)
+            Text(file.name, style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        }
+        if (selected) {
+            Text("AKTIF", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
+        }
     }
 }
 

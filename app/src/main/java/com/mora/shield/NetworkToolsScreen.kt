@@ -48,7 +48,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -117,17 +119,19 @@ private fun openConn(url: String): HttpURLConnection {
     return conn
 }
 
-/** Ping HTTP: 5 permintaan kecil, ambil median (ms). */
+/** Ping HTTP: 5 permintaan kecil, ambil median (ms) dari sampel yang berhasil. */
 private fun measurePingMs(): Long {
     val samples = mutableListOf<Long>()
     repeat(5) {
-        val start = System.nanoTime()
-        val conn = openConn("https://speed.cloudflare.com/__down?bytes=0")
-        try {
-            conn.inputStream.use { it.readBytes() }
-            samples += (System.nanoTime() - start) / 1_000_000
-        } finally {
-            conn.disconnect()
+        runCatching {
+            val start = System.nanoTime()
+            val conn = openConn("https://speed.cloudflare.com/__down?bytes=0")
+            try {
+                conn.inputStream.use { it.readBytes() }
+                samples += (System.nanoTime() - start) / 1_000_000
+            } finally {
+                conn.disconnect()
+            }
         }
     }
     if (samples.isEmpty()) throw IOException("Ping gagal")
@@ -136,7 +140,7 @@ private fun measurePingMs(): Long {
 }
 
 /** Download uji; [onProgress] dipanggil berkala dengan (byteTerbaca, detikBerjalan). Mengembalikan Mbps. */
-private fun measureDownloadMbps(onProgress: (Long, Double) -> Unit): Double {
+private suspend fun measureDownloadMbps(onProgress: (Long, Double) -> Unit): Double {
     val targetBytes = 25_000_000L
     val maxSeconds = 15.0
     val urls = listOf(
@@ -154,6 +158,7 @@ private fun measureDownloadMbps(onProgress: (Long, Double) -> Unit): Double {
                 val start = System.nanoTime()
                 var lastReport = start
                 while (true) {
+                    currentCoroutineContext().ensureActive()
                     val read = input.read(buffer)
                     if (read < 0) break
                     total += read
@@ -179,7 +184,7 @@ private fun measureDownloadMbps(onProgress: (Long, Double) -> Unit): Double {
 }
 
 /** Upload uji 10 MB ke endpoint Cloudflare. Mengembalikan Mbps. */
-private fun measureUploadMbps(onProgress: (Long, Double) -> Unit): Double {
+private suspend fun measureUploadMbps(onProgress: (Long, Double) -> Unit): Double {
     val totalBytes = 10_000_000
     val payload = ByteArray(64 * 1024)
     val conn = openConn("https://speed.cloudflare.com/__up")
@@ -193,6 +198,7 @@ private fun measureUploadMbps(onProgress: (Long, Double) -> Unit): Double {
         var lastReport = start
         conn.outputStream.use { out ->
             while (sent < totalBytes) {
+                currentCoroutineContext().ensureActive()
                 val chunk = minOf(payload.size, totalBytes - sent)
                 out.write(payload, 0, chunk)
                 sent += chunk
@@ -273,13 +279,14 @@ private fun readScanResults(context: Context): List<ScanEntry> {
         .sortedByDescending { it.levelDbm }
 }
 
+// Format `cmd wifi list-networks`: "Network Id  SSID  Security type"
+private val SAVED_NETWORK_REGEX = Regex("""^(\d+)\s+(.+?)\s+(open|owe|wep|wpa|wpa2|wpa3|wpa2-wpa3|wpa3-enterprise|wpa2-enterprise|sae|psk|eap\S*)\s*$""", RegexOption.IGNORE_CASE)
+
 private fun parseSavedNetworks(output: String): List<SavedNetwork> {
     val out = mutableListOf<SavedNetwork>()
     output.lineSequence().forEach { raw ->
         val line = raw.trim()
-        // Format `cmd wifi list-networks`: "Network Id  SSID  Security type"
-        val match = Regex("""^(\d+)\s+(.+?)\s+(open|owe|wep|wpa|wpa2|wpa3|wpa2-wpa3|wpa3-enterprise|wpa2-enterprise|sae|psk|eap\S*)\s*$""", RegexOption.IGNORE_CASE)
-            .find(line)
+        val match = SAVED_NETWORK_REGEX.find(line)
         if (match != null) {
             out += SavedNetwork(match.groupValues[1], match.groupValues[2].trim(), match.groupValues[3].uppercase())
         }

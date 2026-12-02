@@ -1,6 +1,5 @@
 package com.mora.shield
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -37,12 +36,17 @@ fun MoraCard(
     content: @Composable () -> Unit
 ) {
     val base = modifier.fillMaxWidth()
-    Card(
-        modifier = if (onClick != null) base.clickable(onClick = onClick) else base,
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-    ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
+    val shape = RoundedCornerShape(20.dp)
+    val colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+    if (onClick != null) {
+        // Card(onClick) memberi role Button agar TalkBack mengumumkan kartu sebagai tombol.
+        Card(onClick = onClick, modifier = base, shape = shape, colors = colors) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
+        }
+    } else {
+        Card(modifier = base, shape = shape, colors = colors) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
+        }
     }
 }
 

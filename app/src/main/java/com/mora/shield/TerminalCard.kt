@@ -16,8 +16,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -42,7 +46,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private data class TerminalEntry(val command: String, val output: String, val exitCode: Int?)
+private data class TerminalEntry(val command: String, val output: String, val exitCode: Int?, val root: Boolean)
 
 @Composable
 fun TerminalCard() {
@@ -65,16 +69,16 @@ fun TerminalCard() {
             val actions = listOf("search", "saved", "history", "device", "settings")
             actions.forEach { action ->
                 Surface(
-                    modifier = Modifier.size(46.dp).clickable { panel = if (panel == action) "" else action },
+                    modifier = Modifier.size(48.dp),
                     shape = CircleShape, color = tint
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
+                    IconButton(onClick = { panel = if (panel == action) "" else action }) {
                         when (action) {
-                            "search" -> Icon(Icons.Default.Search, null, tint = ink)
-                            "saved" -> Icon(Icons.Default.Search, null, tint = ink)
-                            "history" -> Icon(Icons.Default.Search, null, tint = ink)
-                            "device" -> Icon(Icons.Default.Settings, null, tint = ink)
-                            else -> Icon(Icons.Default.Settings, null, tint = ink)
+                            "search" -> Icon(Icons.Default.Search, contentDescription = "Cari output", tint = ink)
+                            "saved" -> Icon(Icons.Default.Star, contentDescription = "Perintah cepat", tint = ink)
+                            "history" -> Icon(Icons.Default.List, contentDescription = "Riwayat", tint = ink)
+                            "device" -> Icon(Icons.Default.Info, contentDescription = "Info perangkat", tint = ink)
+                            else -> Icon(Icons.Default.Settings, contentDescription = "Pengaturan terminal", tint = ink)
                         }
                     }
                 }
@@ -106,7 +110,7 @@ fun TerminalCard() {
                     running = true
                     scope.launch {
                         val result = withContext(Dispatchers.IO) { runTerminalCommand(requested, useRoot) }
-                        history.add(0, TerminalEntry(requested, result.first, result.second))
+                        history.add(0, TerminalEntry(requested, result.first, result.second, useRoot))
                         if (history.size > 30) history.removeAt(history.lastIndex)
                         running = false
                     }
@@ -141,7 +145,7 @@ fun TerminalCard() {
                         "settings" -> Text("Root hanya digunakan jika tombol Root ON aktif. Perintah dijalankan secara lokal.")
                         "search" -> Text("Gunakan riwayat output di bawah untuk mencari dan menyalin teks.")
                         "history" -> TextButton(onClick = { history.clear() }, enabled = history.isNotEmpty()) {
-                            Icon(Icons.Default.Search, null)
+                            Icon(Icons.Default.Delete, contentDescription = null)
                             Text(" Hapus riwayat")
                         }
                     }
@@ -154,7 +158,7 @@ fun TerminalCard() {
                 Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
                     shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text((if (rootMode) "# " else "$ ") + entry.command,
+                        Text((if (entry.root) "# " else "$ ") + entry.command,
                             fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold)
                         Text("Exit: ${entry.exitCode ?: "timeout/error"}",
                             style = MaterialTheme.typography.labelSmall,

@@ -15,7 +15,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.UUID
 
@@ -41,13 +43,15 @@ fun PerAppLocationScreen() {
     var moduleInstalled by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        apps = runCatching {
-            context.packageManager.getInstalledApplications(PackageManager.MATCH_DISABLED_COMPONENTS)
-                .filter { it.flags and ApplicationInfo.FLAG_SYSTEM == 0 }
-                .filter { AppControlManager.isSafeThirdPartyPackage(it.packageName) }
-                .map { LocationApp(it.packageName, context.packageManager.getApplicationLabel(it).toString()) }
-                .sortedBy { it.label.lowercase(Locale.ROOT) }
-        }.getOrDefault(emptyList())
+        apps = withContext(Dispatchers.IO) {
+            runCatching {
+                context.packageManager.getInstalledApplications(PackageManager.MATCH_DISABLED_COMPONENTS)
+                    .filter { it.flags and ApplicationInfo.FLAG_SYSTEM == 0 }
+                    .filter { AppControlManager.isSafeThirdPartyPackage(it.packageName) }
+                    .map { LocationApp(it.packageName, context.packageManager.getApplicationLabel(it).toString()) }
+                    .sortedBy { it.label.lowercase(Locale.ROOT) }
+            }.getOrDefault(emptyList())
+        }
         moduleInstalled = runCatching { context.packageManager.getPackageInfo("com.mora.shield.locationhook", 0) }.isSuccess
     }
 

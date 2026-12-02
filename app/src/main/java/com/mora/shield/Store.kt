@@ -115,9 +115,19 @@ object Store {
         textDialogOpen = true
     }
 
-    fun refresh(ctx: Context) {
+    @Volatile private var lastRefreshAt = 0L
+
+    /**
+     * Muat ulang data dari modul. Dengan [force] = false (jalur onResume), refresh dilewati
+     * bila refresh terakhir < 30 detik lalu. Pemanggil setelah aksi pengguna memakai default
+     * force = true agar data selalu segar.
+     */
+    fun refresh(ctx: Context, force: Boolean = true) {
         val app = ctx.applicationContext
         appCtx = app
+        val now = System.currentTimeMillis()
+        if (!force && now - lastRefreshAt < 30_000L) return
+        lastRefreshAt = now
         thread {
             val ok = Root.available()
             rootOk = ok
