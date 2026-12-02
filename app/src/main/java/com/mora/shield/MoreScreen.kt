@@ -12,6 +12,7 @@ import androidx.compose.material.icons.filled.AccountBox
 import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Create
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.List
@@ -53,6 +54,7 @@ fun MoreScreen(onSelect: (Int) -> Unit) {
             MoreEntry("Alat", "Diagnostik, pemantauan layar, Kernel Manager, dan utilitas", Icons.Filled.List, 6)
         ),
         "Umum" to listOf(
+            MoreEntry("Asisten AI", "Terjemah, penjelasan, dan chat dengan Gemini (kunci API sendiri)", Icons.Filled.Create, 18),
             MoreEntry("Pengaturan", "Preferensi aplikasi, keamanan, dan konfigurasi modul", Icons.Filled.Settings, 4)
         )
     )

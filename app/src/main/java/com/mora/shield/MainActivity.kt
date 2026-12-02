@@ -175,6 +175,7 @@ fun MoraApp() {
         15 -> "Kontrol Izin & Sensor per Aplikasi"
         16 -> "Mora Identity Studio"
         17 -> "Jaringan & WiFi"
+        18 -> "Asisten AI"
         9 -> "Keamanan & Privasi"
         10 -> "Statistik Jaringan"
         else -> "Lainnya"
@@ -300,6 +301,7 @@ fun MoraApp() {
                         15 -> PerAppPrivacyScreen()
                         16 -> IdentityStudioScreen()
                         17 -> NetworkToolsScreen()
+                        18 -> AiAssistantScreen()
                         9 -> ActivityMonitorScreen(initialSection = "SECURITY")
                         10 -> ActivityMonitorScreen(initialSection = "NETWORK")
                     }
