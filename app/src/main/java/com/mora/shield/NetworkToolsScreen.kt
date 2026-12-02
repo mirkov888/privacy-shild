@@ -47,6 +47,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.Locale
 
 // =====================================================
@@ -99,6 +102,116 @@ private fun bandLabel(frequencyMhz: Int): String = when {
 }
 
 private fun shellQuote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
+
+// ---------- Tes kecepatan aktif (server publik Cloudflare) ----------
+
+private fun openConn(url: String): HttpURLConnection {
+    val conn = URL(url).openConnection() as HttpURLConnection
+    conn.connectTimeout = 10_000
+    conn.readTimeout = 20_000
+    conn.setRequestProperty("User-Agent", "MoraShield/3.10.0")
+    return conn
+}
+
+/** Ping HTTP: 5 permintaan kecil, ambil median (ms). */
+private fun measurePingMs(): Long {
+    val samples = mutableListOf<Long>()
+    repeat(5) {
+        val start = System.nanoTime()
+        val conn = openConn("https://speed.cloudflare.com/__down?bytes=0")
+        try {
+            conn.inputStream.use { it.readBytes() }
+            samples += (System.nanoTime() - start) / 1_000_000
+        } finally {
+            conn.disconnect()
+        }
+    }
+    if (samples.isEmpty()) throw IOException("Ping gagal")
+    samples.sort()
+    return samples[samples.size / 2]
+}
+
+/** Download uji; [onProgress] dipanggil berkala dengan (byteTerbaca, detikBerjalan). Mengembalikan Mbps. */
+private fun measureDownloadMbps(onProgress: (Long, Double) -> Unit): Double {
+    val targetBytes = 25_000_000L
+    val maxSeconds = 15.0
+    val urls = listOf(
+        "https://speed.cloudflare.com/__down?bytes=$targetBytes",
+        "https://proof.ovh.net/files/10Mb.dat"
+    )
+    var lastError: Exception? = null
+    for (url in urls) {
+        try {
+            val conn = openConn(url)
+            try {
+                val input = conn.inputStream
+                val buffer = ByteArray(64 * 1024)
+                var total = 0L
+                val start = System.nanoTime()
+                var lastReport = start
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    total += read
+                    val now = System.nanoTime()
+                    val elapsed = (now - start) / 1e9
+                    if (now - lastReport > 250_000_000) {
+                        onProgress(total, elapsed)
+                        lastReport = now
+                    }
+                    if (total >= targetBytes || elapsed >= maxSeconds) break
+                }
+                val elapsed = (System.nanoTime() - start) / 1e9
+                if (total <= 0 || elapsed <= 0) throw IOException("Tidak ada data terunduh")
+                return total * 8.0 / elapsed / 1_000_000.0
+            } finally {
+                conn.disconnect()
+            }
+        } catch (e: Exception) {
+            lastError = e
+        }
+    }
+    throw lastError ?: IOException("Download uji gagal")
+}
+
+/** Upload uji 10 MB ke endpoint Cloudflare. Mengembalikan Mbps. */
+private fun measureUploadMbps(onProgress: (Long, Double) -> Unit): Double {
+    val totalBytes = 10_000_000
+    val payload = ByteArray(64 * 1024)
+    val conn = openConn("https://speed.cloudflare.com/__up")
+    try {
+        conn.requestMethod = "POST"
+        conn.doOutput = true
+        conn.setFixedLengthStreamingMode(totalBytes)
+        conn.setRequestProperty("Content-Type", "application/octet-stream")
+        val start = System.nanoTime()
+        var sent = 0
+        var lastReport = start
+        conn.outputStream.use { out ->
+            while (sent < totalBytes) {
+                val chunk = minOf(payload.size, totalBytes - sent)
+                out.write(payload, 0, chunk)
+                sent += chunk
+                val now = System.nanoTime()
+                if (now - lastReport > 250_000_000) {
+                    onProgress(sent.toLong(), (now - start) / 1e9)
+                    lastReport = now
+                }
+            }
+            out.flush()
+        }
+        val code = conn.responseCode
+        val elapsed = (System.nanoTime() - start) / 1e9
+        if (code !in 200..299) throw IOException("Server menolak upload (HTTP $code)")
+        if (elapsed <= 0) throw IOException("Pengukuran upload gagal")
+        return totalBytes * 8.0 / elapsed / 1_000_000.0
+    } finally {
+        conn.disconnect()
+    }
+}
+
+private fun formatMbps(mbps: Double): String =
+    String.format(Locale.US, "%.1f Mbps (%.2f MB/s)", mbps, mbps / 8.0)
 
 private fun readLinkInfo(context: Context): LinkInfo {
     val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
@@ -193,6 +306,14 @@ fun NetworkToolsScreen() {
     var connectTarget by remember { mutableStateOf<ScanEntry?>(null) }
     var connectPassword by remember { mutableStateOf("") }
 
+    var testRunning by remember { mutableStateOf(false) }
+    var testPhase by remember { mutableStateOf("") }
+    var testPingMs by remember { mutableStateOf<Long?>(null) }
+    var testDownMbps by remember { mutableStateOf<Double?>(null) }
+    var testUpMbps by remember { mutableStateOf<Double?>(null) }
+    var testLiveMbps by remember { mutableStateOf<Double?>(null) }
+    var testError by remember { mutableStateOf("") }
+
     val rootOk = Store.rootOk == true
 
     fun refreshSaved() {
@@ -283,6 +404,69 @@ fun NetworkToolsScreen() {
                             )
                         }
                     }
+                }
+            }
+        }
+
+        // ---------- Tes kecepatan aktif ----------
+        item {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Tes kecepatan aktif", fontWeight = FontWeight.SemiBold)
+                    Button(
+                        enabled = !testRunning,
+                        onClick = {
+                            testRunning = true
+                            testError = ""
+                            testPingMs = null
+                            testDownMbps = null
+                            testUpMbps = null
+                            testLiveMbps = null
+                            scope.launch {
+                                try {
+                                    testPhase = "Mengukur ping…"
+                                    testPingMs = withContext(Dispatchers.IO) { measurePingMs() }
+                                    testPhase = "Mengukur download…"
+                                    testDownMbps = withContext(Dispatchers.IO) {
+                                        measureDownloadMbps { bytes, seconds ->
+                                            testLiveMbps = if (seconds > 0) bytes * 8.0 / seconds / 1_000_000.0 else null
+                                        }
+                                    }
+                                    testLiveMbps = null
+                                    testPhase = "Mengukur upload…"
+                                    testUpMbps = withContext(Dispatchers.IO) {
+                                        measureUploadMbps { bytes, seconds ->
+                                            testLiveMbps = if (seconds > 0) bytes * 8.0 / seconds / 1_000_000.0 else null
+                                        }
+                                    }
+                                    testPhase = "Selesai"
+                                } catch (e: Exception) {
+                                    testError = "Tes gagal: ${e.message ?: "koneksi bermasalah"}"
+                                    testPhase = ""
+                                } finally {
+                                    testLiveMbps = null
+                                    testRunning = false
+                                }
+                            }
+                        }
+                    ) { Text(if (testRunning) "Menguji…" else "Mulai tes") }
+                    if (testPhase.isNotBlank()) {
+                        Text(
+                            testPhase + (testLiveMbps?.let { " ${String.format(Locale.US, "%.1f", it)} Mbps" } ?: ""),
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                    testPingMs?.let { Text("Ping: $it ms") }
+                    testDownMbps?.let { Text("Download: ${formatMbps(it)}") }
+                    testUpMbps?.let { Text("Upload: ${formatMbps(it)}") }
+                    if (testError.isNotBlank()) {
+                        Text(testError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    }
+                    Text(
+                        "Tes memakai server publik Cloudflare (unduh hingga 25 MB, unggah 10 MB) lewat jalur aktif saat ini — WiFi, seluler, atau Ethernet. Hasil bisa berbeda dari Speedtest karena server dan metode pengukuran berbeda.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }
