@@ -18,9 +18,9 @@ fun EcosystemDashboard() {
     val connected = Store.rootOk == true && Store.installed
     SectionCard("Dashboard ekosistem", "Status komponen utama Mora Shield") {
         Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatTile(if (connected) "Aktif" else "Offline", "Mora Core", Modifier.weight(1f))
-            StatTile("${Store.apps.size}", "Aplikasi", Modifier.weight(1f))
-            StatTile("${Store.events.size}", "Kejadian", Modifier.weight(1f))
+            StatTile(label = "Mora Core", value = if (connected) "Aktif" else "Offline", modifier = Modifier.weight(1f))
+            StatTile(label = "Aplikasi", value = "${Store.apps.size}", modifier = Modifier.weight(1f))
+            StatTile(label = "Kejadian", value = "${Store.events.size}", modifier = Modifier.weight(1f))
         }
         Column(Modifier.padding(horizontal = 18.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             EcosystemStatus("Akses root", when (Store.rootOk) { true -> "Diizinkan"; false -> "Belum diizinkan"; null -> "Memeriksa" })

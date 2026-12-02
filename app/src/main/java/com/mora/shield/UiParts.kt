@@ -372,18 +372,7 @@ fun Donut(values: IntArray, colors: List<Color>, modifier: Modifier = Modifier) 
     }
 }
 
-@Composable
-fun StatTile(value: String, label: String, modifier: Modifier = Modifier) {
-    Card(
-        modifier, shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f))
-    ) {
-        Column(Modifier.padding(14.dp)) {
-            Text(value, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
-            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
-        }
-    }
-}
+// StatTile kini didefinisikan di UiKit.kt (label, value, modifier, valueColor).
 
 // ---------------------------------------------------------------- Util
 

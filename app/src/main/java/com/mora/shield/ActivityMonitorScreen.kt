@@ -12,18 +12,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -123,28 +119,26 @@ fun ActivityMonitorScreen(initialSection: String = "DASHBOARD") {
                 }
                 LazyColumn(
                     Modifier.weight(1f),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     item { Text("${filtered.size} aplikasi terpasang · status koneksi Mora ditampilkan terpisah dari status pemantauan Android", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     items(filtered, key = { it.packageName }) { app ->
-                        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))) {
-                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text(app.label, fontWeight = FontWeight.SemiBold)
-                                Text(app.packageName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(
-                                    when {
-                                        app.connectorState == "CONNECTED" && app.monitoringEnabled == true -> "Connector aktif · pelaporan event diizinkan"
-                                        app.connectorState == "CONNECTED" && app.monitoringEnabled == false -> "Connector aktif · pemantauan dinonaktifkan oleh kebijakan"
-                                        app.connectorState == "CONNECTED" && app.monitoringEnabled == null -> "Connector aktif · kebijakan pemantauan belum tersedia"
-                                        app.connectorState == "REGISTERED" -> "Connector terdaftar · belum tersambung"
-                                        else -> "Belum memiliki Connector Mora"
-                                    },
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                                Text("${if (app.system) "Aplikasi sistem" else "Aplikasi pengguna"} · UID ${app.uid} · ${app.eventCount} event", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text("Lalu lintas sejak boot: ↓ ${formatBytes(app.rxBytes)}  ↑ ${formatBytes(app.txBytes)}", style = MaterialTheme.typography.bodySmall)
-                            }
+                        MoraCard {
+                            Text(app.label, fontWeight = FontWeight.SemiBold)
+                            Text(app.packageName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                when {
+                                    app.connectorState == "CONNECTED" && app.monitoringEnabled == true -> "Connector aktif · pelaporan event diizinkan"
+                                    app.connectorState == "CONNECTED" && app.monitoringEnabled == false -> "Connector aktif · pemantauan dinonaktifkan oleh kebijakan"
+                                    app.connectorState == "CONNECTED" && app.monitoringEnabled == null -> "Connector aktif · kebijakan pemantauan belum tersedia"
+                                    app.connectorState == "REGISTERED" -> "Connector terdaftar · belum tersambung"
+                                    else -> "Belum memiliki Connector Mora"
+                                },
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            Text("${if (app.system) "Aplikasi sistem" else "Aplikasi pengguna"} · UID ${app.uid} · ${app.eventCount} event", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Lalu lintas sejak boot: ↓ ${formatBytes(app.rxBytes)}  ↑ ${formatBytes(app.txBytes)}", style = MaterialTheme.typography.bodySmall)
                         }
                     }
                     if (filtered.isEmpty()) item { EmptyHint("Tidak ada aplikasi yang cocok.") }
@@ -230,24 +224,22 @@ private fun DashboardMonitor(data: MonitorSnapshot, loading: Boolean) {
     val uptimeLabel = if (uptimeHours >= 24L) "${uptimeHours / 24} hari ${uptimeHours % 24} jam" else "$uptimeHours jam"
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item { Text("Ringkasan perangkat", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+        item { SectionHeader("Ringkasan perangkat") }
         item {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text("Kesehatan perangkat", fontWeight = FontWeight.SemiBold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MonitorStat("CPU", data.device.cpuPercent?.let { "$it%" } ?: "N/A", Modifier.weight(1f))
-                        MonitorStat("RAM", data.device.ramPercent?.let { "$it%" } ?: "N/A", Modifier.weight(1f))
-                        MonitorStat("Baterai", data.device.batteryPercent?.let { "$it%" } ?: "N/A", Modifier.weight(1f))
-                    }
-                    Text("RAM: ${formatBytes(data.device.ramUsedBytes)} / ${formatBytes(data.device.ramTotalBytes)}", style = MaterialTheme.typography.bodySmall)
-                    Text("Penyimpanan: ${formatBytes(data.device.storageAvailableBytes)} tersedia dari ${formatBytes(data.device.storageTotalBytes)}", style = MaterialTheme.typography.bodySmall)
-                    Text("Suhu baterai: ${data.device.batteryTemperatureC?.let { String.format(java.util.Locale.US, "%.1f °C", it) } ?: "N/A"} · Uptime: $uptimeLabel", style = MaterialTheme.typography.bodySmall)
-                    Text("CPU dari /proc/stat · RAM/penyimpanan dari Android · suhu dari sensor baterai. Nilai N/A berarti sumber tidak tersedia.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            MoraCard {
+                Text("Kesehatan perangkat", fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MonitorStat("CPU", data.device.cpuPercent?.let { "$it%" } ?: "N/A", Modifier.weight(1f))
+                    MonitorStat("RAM", data.device.ramPercent?.let { "$it%" } ?: "N/A", Modifier.weight(1f))
+                    MonitorStat("Baterai", data.device.batteryPercent?.let { "$it%" } ?: "N/A", Modifier.weight(1f))
                 }
+                Text("RAM: ${formatBytes(data.device.ramUsedBytes)} / ${formatBytes(data.device.ramTotalBytes)}", style = MaterialTheme.typography.bodySmall)
+                Text("Penyimpanan: ${formatBytes(data.device.storageAvailableBytes)} tersedia dari ${formatBytes(data.device.storageTotalBytes)}", style = MaterialTheme.typography.bodySmall)
+                Text("Suhu baterai: ${data.device.batteryTemperatureC?.let { String.format(java.util.Locale.US, "%.1f °C", it) } ?: "N/A"} · Uptime: $uptimeLabel", style = MaterialTheme.typography.bodySmall)
+                Text("CPU dari /proc/stat · RAM/penyimpanan dari Android · suhu dari sensor baterai. Nilai N/A berarti sumber tidak tersedia.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         if (loading) item { Text("Mengambil data perangkat…", style = MaterialTheme.typography.bodySmall) }
@@ -265,25 +257,21 @@ private fun DashboardMonitor(data: MonitorSnapshot, loading: Boolean) {
             }
         }
         item {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Mora Core", fontWeight = FontWeight.SemiBold)
-                    Text("${data.overview.registeredApps} aplikasi terdaftar · ${data.overview.connectedApps} terhubung · ${data.overview.storedEvents} event tersimpan")
-                    Text("${data.overview.pendingCommands} perintah menunggu", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+            MoraCard {
+                Text("Mora Core", fontWeight = FontWeight.SemiBold)
+                Text("${data.overview.registeredApps} aplikasi terdaftar · ${data.overview.connectedApps} terhubung · ${data.overview.storedEvents} event tersimpan")
+                Text("${data.overview.pendingCommands} perintah menunggu", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         item {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Lalu lintas jaringan sejak boot", fontWeight = FontWeight.SemiBold)
-                    Text("Download: ${formatBytes(data.totalRx)}")
-                    Text("Upload: ${formatBytes(data.totalTx)}")
-                    Text("Angka berasal dari TrafficStats Android; bukan laju real-time.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+            MoraCard {
+                Text("Lalu lintas jaringan sejak boot", fontWeight = FontWeight.SemiBold)
+                Text("Download: ${formatBytes(data.totalRx)}")
+                Text("Upload: ${formatBytes(data.totalTx)}")
+                Text("Angka berasal dari TrafficStats Android; bukan laju real-time.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        item { Text("Aktivitas terbaru", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
+        item { SectionHeader("Aktivitas terbaru") }
         items(data.events.take(6), key = { it.eventId }) { event -> EventCard(event) }
         if (data.events.isEmpty()) item { EmptyHint("Belum ada event yang diterima Mora Core. Aplikasi harus mengirim event melalui Connector atau sumber pemantauan Shield.") }
         item { Text("Diperbarui: ${if (data.updatedAt == 0L) "belum tersedia" else fmtTime(data.updatedAt / 1000)} · refresh otomatis 10 detik", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -292,12 +280,7 @@ private fun DashboardMonitor(data: MonitorSnapshot, loading: Boolean) {
 
 @Composable
 private fun MonitorStat(label: String, value: String, modifier: Modifier = Modifier) {
-    Card(modifier) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(value, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-            Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
+    StatTile(label, value, modifier)
 }
 
 @Composable
@@ -309,7 +292,7 @@ private fun TimelineMonitor(data: MonitorSnapshot) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             types.forEach { type -> FilterChip(selected = filter == type, onClick = { filter = type }, label = { Text(type) }) }
         }
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             items(visible, key = { it.eventId }) { EventCard(it) }
             if (visible.isEmpty()) item { EmptyHint("Belum ada aktivitas untuk filter ini.") }
         }
@@ -318,15 +301,13 @@ private fun TimelineMonitor(data: MonitorSnapshot) {
 
 @Composable
 private fun EventCard(event: ActivityEventEntity) {
-    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(event.title.ifBlank { event.eventType }, fontWeight = FontWeight.SemiBold)
-            Text("${event.eventType} · ${event.severity}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            val pkg = event.affectedPackage.ifBlank { event.sourcePackage }
-            if (pkg.isNotBlank()) Text(pkg, style = MaterialTheme.typography.bodySmall)
-            if (event.detail.isNotBlank()) Text(event.detail, style = MaterialTheme.typography.bodySmall)
-            Text(fmtTime(event.occurredAtMs / 1000), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+    MoraCard {
+        Text(event.title.ifBlank { event.eventType }, fontWeight = FontWeight.SemiBold)
+        Text("${event.eventType} · ${event.severity}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val pkg = event.affectedPackage.ifBlank { event.sourcePackage }
+        if (pkg.isNotBlank()) Text(pkg, style = MaterialTheme.typography.bodySmall)
+        if (event.detail.isNotBlank()) Text(event.detail, style = MaterialTheme.typography.bodySmall)
+        Text(fmtTime(event.occurredAtMs / 1000), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -337,50 +318,46 @@ private fun NetworkMonitor(data: MonitorSnapshot) {
     val activeRows = data.apps.filter { it.rxBytes >= 0L || it.txBytes >= 0L }
         .sortedByDescending { (it.rxBytes.coerceAtLeast(0L) + it.txBytes.coerceAtLeast(0L)) }
         .take(20)
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item { Text("Network Monitor", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { SectionHeader("Network Monitor") }
         item {
             val daily = com.mora.shield.security.TrafficHistory.dailyDelta(androidx.compose.ui.platform.LocalContext.current)
             Text(daily?.let { "Perkiraan 24 jam dari sampel tersimpan: ↓ ${formatBytes(it.first)}  ↑ ${formatBytes(it.second)}" }
                 ?: "Riwayat 24 jam akan tersedia setelah minimal dua sampel (interval 15 menit).", style = MaterialTheme.typography.bodySmall)
         }
         item {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Total perangkat sejak boot", fontWeight = FontWeight.SemiBold)
-                    Text("Download: ${formatBytes(data.totalRx)}")
-                    Text("Upload: ${formatBytes(data.totalTx)}")
-                    Text("Counter kumulatif dari Android TrafficStats. Nilai -1 berarti tidak didukung oleh perangkat/ROM.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+            MoraCard {
+                Text("Total perangkat sejak boot", fontWeight = FontWeight.SemiBold)
+                Text("Download: ${formatBytes(data.totalRx)}")
+                Text("Upload: ${formatBytes(data.totalTx)}")
+                Text("Counter kumulatif dari Android TrafficStats. Nilai -1 berarti tidak didukung oleh perangkat/ROM.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        item { Text("Penggunaan per UID aplikasi", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
+        item { SectionHeader("Penggunaan per UID aplikasi") }
         items(activeRows, key = { it.packageName }) { app ->
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(app.label, fontWeight = FontWeight.SemiBold)
-                    Text(app.packageName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("Sejak boot: ↓ ${formatBytes(app.rxBytes)}  ↑ ${formatBytes(app.txBytes)}")
-                    perAppDaily[app.packageName]?.let { Text("Sampel 24 jam: ↓ ${formatBytes(it.first)}  ↑ ${formatBytes(it.second)}", style = MaterialTheme.typography.bodySmall) }
-                    val series = com.mora.shield.security.TrafficHistory.appDailySeries(context, app.packageName)
-                    if (series.size >= 2) {
-                        val lineColor = MaterialTheme.colorScheme.primary
-                        Canvas(Modifier.fillMaxWidth().height(34.dp)) {
-                            val maxValue = (series.maxOrNull() ?: 1L).coerceAtLeast(1L).toFloat()
-                            val stepX = size.width / (series.size - 1).toFloat()
-                            val points = series.mapIndexed { index, value ->
-                                Offset(index * stepX, size.height - (value.toFloat() / maxValue * size.height))
-                            }
-                            points.zipWithNext().forEach { (a, b) -> drawLine(lineColor, a, b, strokeWidth = 3f) }
+            MoraCard {
+                Text(app.label, fontWeight = FontWeight.SemiBold)
+                Text(app.packageName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Sejak boot: ↓ ${formatBytes(app.rxBytes)}  ↑ ${formatBytes(app.txBytes)}")
+                perAppDaily[app.packageName]?.let { Text("Sampel 24 jam: ↓ ${formatBytes(it.first)}  ↑ ${formatBytes(it.second)}", style = MaterialTheme.typography.bodySmall) }
+                val series = com.mora.shield.security.TrafficHistory.appDailySeries(context, app.packageName)
+                if (series.size >= 2) {
+                    val lineColor = MaterialTheme.colorScheme.primary
+                    Canvas(Modifier.fillMaxWidth().height(34.dp)) {
+                        val maxValue = (series.maxOrNull() ?: 1L).coerceAtLeast(1L).toFloat()
+                        val stepX = size.width / (series.size - 1).toFloat()
+                        val points = series.mapIndexed { index, value ->
+                            Offset(index * stepX, size.height - (value.toFloat() / maxValue * size.height))
                         }
+                        points.zipWithNext().forEach { (a, b) -> drawLine(lineColor, a, b, strokeWidth = 3f) }
                     }
                 }
             }
         }
-        item { Text("Koneksi aktif", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
+        item { SectionHeader("Koneksi aktif") }
         if (data.socketsSupported) {
             items(data.sockets) { line ->
-                Card(Modifier.fillMaxWidth()) { Text(line, Modifier.padding(10.dp), style = MaterialTheme.typography.bodySmall) }
+                MoraCard { Text(line, style = MaterialTheme.typography.bodySmall) }
             }
         } else {
             item { EmptyHint("Daftar koneksi aktif belum tersedia. Perintah ss tidak tersedia atau tidak mengembalikan data pada ROM ini. Counter penggunaan data tetap ditampilkan bila didukung.") }
@@ -412,8 +389,8 @@ private fun SecurityMonitor(data: MonitorSnapshot) {
         !row.isSystem && row.lastUsedMs != null && row.lastUsedMs < System.currentTimeMillis() - 90L * 24 * 60 * 60 * 1000 &&
             row.packageName != context.packageName
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item { Text("Security & Permission Audit", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { SectionHeader("Security & Permission Audit") }
         item { Text("Sinyal jaringan hanya indikator heuristik, bukan bukti penyadapan atau BTS palsu.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -426,33 +403,29 @@ private fun SecurityMonitor(data: MonitorSnapshot) {
             }
         }
         items(data.securitySignals) { signal ->
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("${signal.title} · ${signal.severity}", fontWeight = FontWeight.SemiBold)
-                    Text(signal.detail, style = MaterialTheme.typography.bodySmall)
-                }
+            MoraCard {
+                Text("${signal.title} · ${signal.severity}", fontWeight = FontWeight.SemiBold)
+                Text(signal.detail, style = MaterialTheme.typography.bodySmall)
             }
         }
         if (data.securitySignals.isEmpty()) item { EmptyHint("Belum ada perubahan jaringan yang terdeteksi atau izin yang diperlukan belum tersedia.") }
-        item { Text("Izin sensitif per aplikasi", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
+        item { SectionHeader("Izin sensitif per aplikasi") }
         item { Text("Daftar ini menunjukkan izin sensitif yang saat ini diberikan. Waktu terakhir dipakai adalah aktivitas aplikasi secara umum dari UsageStats, bukan bukti kapan izin tertentu digunakan.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         items(data.permissionApps, key = { it.packageName }) { app ->
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(app.label, fontWeight = FontWeight.SemiBold)
-                    Text(app.packageName, style = MaterialTheme.typography.labelSmall)
-                    Text(app.granted.joinToString(" · ") { it.substringAfterLast('.') }, style = MaterialTheme.typography.bodySmall)
-                    Text("Terakhir digunakan: ${app.lastUsedMs?.let { fmtTime(it / 1000) } ?: "data Usage Access tidak tersedia"}", style = MaterialTheme.typography.labelSmall)
-                    if (!app.isSystem && app.enabled) {
-                        androidx.compose.material3.TextButton(onClick = { selectedPackage = app.packageName }) { Text("Sembunyikan aplikasi…") }
-                    } else if (!app.isSystem) {
-                        androidx.compose.material3.TextButton(onClick = {
-                            scope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                                val result = com.mora.shield.security.SensitiveAppActions.enable(app.packageName)
-                                withContext(Dispatchers.Main) { status = if (result.ok) "Aplikasi diaktifkan kembali: ${app.packageName}" else "Gagal: ${result.out}" }
-                            }
-                        }) { Text("Aktifkan kembali") }
-                    }
+            MoraCard {
+                Text(app.label, fontWeight = FontWeight.SemiBold)
+                Text(app.packageName, style = MaterialTheme.typography.labelSmall)
+                Text(app.granted.joinToString(" · ") { it.substringAfterLast('.') }, style = MaterialTheme.typography.bodySmall)
+                Text("Terakhir digunakan: ${app.lastUsedMs?.let { fmtTime(it / 1000) } ?: "data Usage Access tidak tersedia"}", style = MaterialTheme.typography.labelSmall)
+                if (!app.isSystem && app.enabled) {
+                    androidx.compose.material3.TextButton(onClick = { selectedPackage = app.packageName }) { Text("Sembunyikan aplikasi…") }
+                } else if (!app.isSystem) {
+                    androidx.compose.material3.TextButton(onClick = {
+                        scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                            val result = com.mora.shield.security.SensitiveAppActions.enable(app.packageName)
+                            withContext(Dispatchers.Main) { status = if (result.ok) "Aplikasi diaktifkan kembali: ${app.packageName}" else "Gagal: ${result.out}" }
+                        }
+                    }) { Text("Aktifkan kembali") }
                 }
             }
         }
@@ -460,11 +433,9 @@ private fun SecurityMonitor(data: MonitorSnapshot) {
             androidx.compose.material3.Button(onClick = { showExport = true }, modifier = Modifier.fillMaxWidth()) { Text("Ekspor laporan audit terenkripsi") }
         }
         item {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Cabut izin otomatis — mode uji", fontWeight = FontWeight.SemiBold)
-                    Text("${candidates.size} aplikasi pengguna tidak aktif lebih dari 90 hari terdeteksi sebagai kandidat. Belum ada izin yang dicabut. Tambahkan pengecualian dan tinjau satu per satu sebelum mengaktifkan tindakan nyata.", style = MaterialTheme.typography.bodySmall)
-                }
+            MoraCard {
+                Text("Cabut izin otomatis — mode uji", fontWeight = FontWeight.SemiBold)
+                Text("${candidates.size} aplikasi pengguna tidak aktif lebih dari 90 hari terdeteksi sebagai kandidat. Belum ada izin yang dicabut. Tambahkan pengecualian dan tinjau satu per satu sebelum mengaktifkan tindakan nyata.", style = MaterialTheme.typography.bodySmall)
             }
         }
         if (status.isNotBlank()) item { Text(status, style = MaterialTheme.typography.bodySmall) }
