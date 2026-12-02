@@ -27,18 +27,15 @@ fun PerAppIdentityScreen() {
     var refresh by remember { mutableIntStateOf(0) }
     var query by remember { mutableStateOf("") }
     val filtered = apps.filter { pm.getApplicationLabel(it).toString().contains(query, true) || it.packageName.contains(query, true) }
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Per-App Device Identity", style = MaterialTheme.typography.headlineSmall)
-        Text("Pilih aplikasi secara eksplisit. Hanya label perangkat publik yang didukung yang diterapkan ke proses target melalui LSPosed; identitas keamanan dan hardware tidak disentuh.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        PageIntro("Per-App Device Identity", "Pilih aplikasi secara eksplisit. Hanya label perangkat publik yang didukung yang diterapkan ke proses target melalui LSPosed; identitas keamanan dan hardware tidak disentuh.")
         OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("Cari aplikasi") }, singleLine = true)
         if (selected == null) {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(filtered, key = { it.packageName }) { app ->
-                    Card(onClick = { selected = app.packageName }, modifier = Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(14.dp)) {
-                            Text(pm.getApplicationLabel(app).toString(), style = MaterialTheme.typography.titleMedium)
-                            Text(app.packageName, style = MaterialTheme.typography.bodySmall)
-                        }
+                    MoraCard(onClick = { selected = app.packageName }) {
+                        Text(pm.getApplicationLabel(app).toString(), style = MaterialTheme.typography.titleMedium)
+                        Text(app.packageName, style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
@@ -63,7 +60,7 @@ private fun IdentityEditor(pkg: String, onBack: () -> Unit, onSaved: () -> Unit)
     var presetExpanded by remember { mutableStateOf(false) }
     var selectedPresetLabel by remember { mutableStateOf("Pilih preset perangkat") }
 
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(pkg, style = MaterialTheme.typography.titleSmall)
         OutlinedButton(onClick = { presetExpanded = true }, modifier = Modifier.fillMaxWidth()) {
             Text("$selectedPresetLabel · ${DeviceIdentityPresetCatalog.presets.size} preset")

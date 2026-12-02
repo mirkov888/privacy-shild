@@ -27,7 +27,10 @@ private const val SYSTEM_MANAGER_PACKAGE = "com.mora.systemmanager"
 
 @Composable
 fun MoraCoreScreen() {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
         PageIntro("Mora Core", "Pusat integrasi aplikasi, konektor, kebijakan, dan audit.")
         MoraCoreCard()
         MoraRustCoreCard()
@@ -89,7 +92,7 @@ private fun MoraCoreRegistryCard() {
             val policy = policies[app.packageName]
             val isSaving = app.packageName in saving
             if (index > 0) Divider()
-            Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp)) {
+            Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(app.displayName, style = MaterialTheme.typography.titleSmall, maxLines = 2, softWrap = true)
@@ -197,7 +200,7 @@ private fun MoraCoreCommandAuditCard() {
         if (rows.isEmpty()) EmptyHint("Belum ada perintah connector yang tercatat.")
         rows.take(15).forEachIndexed { index, item ->
             if (index > 0) Divider()
-            Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp)) {
+            Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
                 Text("${item.commandId} · ${item.status}", style = MaterialTheme.typography.bodyMedium, softWrap = true)
                 Text(item.packageName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, softWrap = true)
                 Text(item.resultSummary, style = MaterialTheme.typography.bodySmall, softWrap = true)

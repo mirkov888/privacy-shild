@@ -2,7 +2,6 @@ package com.mora.shield
 
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -87,11 +86,12 @@ fun PerAppLocationScreen() {
         )
     }
 
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         PageIntro("Per-App Location Control", "Profil, preset, dan aktivasi lokasi disimpan terpisah untuk setiap aplikasi.")
-        Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+        Card(Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(if (moduleInstalled) "Mora Location Hook terpasang" else "Companion LSPosed belum terpasang",
                     fontWeight = FontWeight.SemiBold)
                 Text(
@@ -102,19 +102,19 @@ fun PerAppLocationScreen() {
             }
         }
         if (selected == null) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.End) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = {
                     PerAppLocationStore.disableAll(context)
                     status = "Emergency disable: semua profil spoofing dinonaktifkan."
                 }) { Text("Emergency disable all") }
             }
             OutlinedTextField(search, { search = it }, label = { Text("Cari aplikasi") }, singleLine = true,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), shape = RoundedCornerShape(20.dp))
-            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp))
+            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(apps.filter { it.label.contains(search, true) || it.packageName.contains(search, true) }, key = { it.packageName }) { app ->
                     val saved = PerAppLocationStore.load(context, app.packageName)
-                    Card(Modifier.fillMaxWidth().clickable { selectApp(app) }) {
-                        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    MoraCard(onClick = { selectApp(app) }) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(app.label, fontWeight = FontWeight.SemiBold)
                                 Text(app.packageName, style = MaterialTheme.typography.labelSmall)
@@ -128,7 +128,7 @@ fun PerAppLocationScreen() {
             }
         } else {
             val app = selected!!
-            Column(Modifier.weight(1f).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = { selected = null; profile = null; status = null }) { Text("‹ Daftar aplikasi") }
                     Spacer(Modifier.weight(1f))
@@ -212,7 +212,7 @@ fun PerAppLocationScreen() {
                 }, modifier = Modifier.fillMaxWidth()) { Text("Simpan profil") }
 
                 Divider()
-                Text("Preset lokasi untuk " + app.label, fontWeight = FontWeight.SemiBold)
+                SectionHeader("Preset lokasi untuk " + app.label)
                 ExposedDropdownMenuBox(expanded = presetMenuExpanded, onExpandedChange = { presetMenuExpanded = it }) {
                     OutlinedTextField(
                         presets.firstOrNull { it.id == selectedPresetId }?.name ?: "Pilih preset tersimpan",
@@ -291,6 +291,6 @@ fun PerAppLocationScreen() {
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        status?.let { Text(it, Modifier.padding(12.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall) }
+        status?.let { Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall) }
     }
 }

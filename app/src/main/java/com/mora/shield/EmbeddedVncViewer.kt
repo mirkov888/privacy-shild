@@ -6,17 +6,12 @@ import android.graphics.Paint
 import android.view.MotionEvent
 import android.view.View
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -60,52 +55,49 @@ fun EmbeddedVncViewerCard() {
         onDispose { surface.disconnect() }
     }
 
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))) {
-        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            Text("Desktop Viewer bawaan Mora", style = MaterialTheme.typography.titleMedium)
-            Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            OutlinedTextField(
-                value = password,
-                onValueChange = { password = it.take(8) },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Password VNC") },
-                singleLine = true,
-                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password)
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(enabled = !connected, onClick = {
-                    surface.connect("127.0.0.1", 5901, password)
-                    password = ""
-                }) { Text("Hubungkan") }
-                OutlinedButton(enabled = connected, onClick = { surface.disconnect() }) { Text("Putuskan") }
-            }
-            AndroidView(
-                factory = { surface },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 240.dp, max = 360.dp)
-            )
-            OutlinedTextField(
-                value = keyboardText,
-                onValueChange = { next ->
-                    if (next.length > keyboardText.length && next.startsWith(keyboardText)) {
-                        surface.sendText(next.substring(keyboardText.length))
-                    } else if (next.length < keyboardText.length && keyboardText.startsWith(next)) {
-                        repeat(keyboardText.length - next.length) { surface.sendKey(0xff08) }
-                    }
-                    keyboardText = if (next.length > 80) next.takeLast(40) else next
-                },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Ketik ke desktop Linux") },
-                placeholder = { Text("Teks dikirim ke jendela aktif") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = {
-                    surface.sendText("\n")
-                    keyboardText = ""
-                })
-            )
-            Text("Sentuh untuk klik/drag. Gunakan kolom ketik untuk memasukkan teks. Viewer ini meminta encoding Raw agar kompatibel; performa bergantung pada resolusi desktop dan perangkat.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    MoraCard {
+        SectionHeader("Desktop Viewer bawaan Mora", status)
+        OutlinedTextField(
+            value = password,
+            onValueChange = { password = it.take(8) },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Password VNC") },
+            singleLine = true,
+            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password)
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(enabled = !connected, onClick = {
+                surface.connect("127.0.0.1", 5901, password)
+                password = ""
+            }) { Text("Hubungkan") }
+            OutlinedButton(enabled = connected, onClick = { surface.disconnect() }) { Text("Putuskan") }
         }
+        AndroidView(
+            factory = { surface },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 240.dp, max = 360.dp)
+        )
+        OutlinedTextField(
+            value = keyboardText,
+            onValueChange = { next ->
+                if (next.length > keyboardText.length && next.startsWith(keyboardText)) {
+                    surface.sendText(next.substring(keyboardText.length))
+                } else if (next.length < keyboardText.length && keyboardText.startsWith(next)) {
+                    repeat(keyboardText.length - next.length) { surface.sendKey(0xff08) }
+                }
+                keyboardText = if (next.length > 80) next.takeLast(40) else next
+            },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Ketik ke desktop Linux") },
+            placeholder = { Text("Teks dikirim ke jendela aktif") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = {
+                surface.sendText("\n")
+                keyboardText = ""
+            })
+        )
+        Text("Sentuh untuk klik/drag. Gunakan kolom ketik untuk memasukkan teks. Viewer ini meminta encoding Raw agar kompatibel; performa bergantung pada resolusi desktop dan perangkat.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

@@ -90,7 +90,7 @@ fun EncryptedSettingsCard() {
 
     SectionCard("Cadangan pengaturan terenkripsi", "AES-GCM + PBKDF2; cocok untuk pindah HP atau sebelum flash ROM", collapsible = true, startOpen = false) {
         OutlinedTextField(
-            password, { password = it }, modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp),
+            password, { password = it }, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
             singleLine = true, label = { Text("Sandi cadangan (minimal 10 karakter)") },
             visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)

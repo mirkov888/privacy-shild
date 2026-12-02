@@ -12,10 +12,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -101,14 +101,15 @@ fun PerAppPrivacyScreen() {
     LaunchedEffect(Unit) { loadApps() }
 
     val current = selected
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         PageIntro(
             "Per-App Permission & Sensor Control",
             "Izin sensitif, metadata sensor, clipboard, aktivitas latar belakang, dan firewall per aplikasi."
         )
         if (rootAvailable == false) {
             Card(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -121,7 +122,7 @@ fun PerAppPrivacyScreen() {
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier.fillMaxWidth(),
                 label = { Text("Cari aplikasi atau package") },
                 singleLine = true
             )
@@ -134,14 +135,14 @@ fun PerAppPrivacyScreen() {
                 val visible = apps.filter {
                     it.label.contains(query, true) || it.packageName.contains(query, true)
                 }
-                Text("${visible.size} aplikasi pihak ketiga", Modifier.padding(horizontal = 18.dp, vertical = 4.dp), style = MaterialTheme.typography.labelMedium)
+                Text("${visible.size} aplikasi pihak ketiga", Modifier.padding(vertical = 4.dp), style = MaterialTheme.typography.labelMedium)
                 LazyColumn(
                     Modifier.weight(1f),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(visible, key = { it.packageName }) { app ->
-                        Card(
+                        MoraCard(
                             onClick = {
                                 selected = app
                                 permissions = emptyList()
@@ -149,22 +150,18 @@ fun PerAppPrivacyScreen() {
                                 metadata = ""
                                 status = ""
                                 loadDetail(app.packageName)
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                        ) {
-                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text(app.label, fontWeight = FontWeight.SemiBold)
-                                Text(app.packageName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
+                        ) {
+                            Text(app.label, fontWeight = FontWeight.SemiBold)
+                            Text(app.packageName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
             }
         } else {
             Column(
-                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = { selected = null; status = ""; loadApps() }) { Text("‹ Kembali") }
@@ -185,7 +182,7 @@ fun PerAppPrivacyScreen() {
                     }
                     for (permission in permissions) {
                         Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp),
+                            Modifier.fillMaxWidth().padding(vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(Modifier.weight(1f)) {
@@ -219,12 +216,11 @@ fun PerAppPrivacyScreen() {
                     val mode = modes["READ_CLIPBOARD"] ?: "memuat"
                     Text(
                         "Menggunakan AppOps READ_CLIPBOARD bila tersedia. Tidak membaca, menyimpan, atau mengirim isi clipboard.",
-                        Modifier.padding(horizontal = 18.dp),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Text("Status: $mode", Modifier.padding(horizontal = 18.dp), style = MaterialTheme.typography.labelMedium)
-                    Row(Modifier.padding(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Status: $mode", style = MaterialTheme.typography.labelMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(enabled = !busy && mode != "unsupported" && mode != "ignore", onClick = {
                             pending = Phase15Pending("Batasi clipboard?", "AppOps READ_CLIPBOARD akan diatur ke ignore untuk aplikasi ini. ROM dapat tidak mendukung AppOp ini.", "Blokir") {
                                 PerAppPrivacyManager.setAppOp(context.applicationContext, current.packageName, "READ_CLIPBOARD", "ignore")
@@ -241,9 +237,9 @@ fun PerAppPrivacyScreen() {
                 SectionCard("Aktivitas latar belakang") {
                     val bg1 = modes["RUN_IN_BACKGROUND"] ?: "memuat"
                     val bg2 = modes["RUN_ANY_IN_BACKGROUND"] ?: "memuat"
-                    Text("RUN_IN_BACKGROUND: $bg1 · RUN_ANY_IN_BACKGROUND: $bg2", Modifier.padding(horizontal = 18.dp), style = MaterialTheme.typography.labelSmall)
-                    Text("Pembatasan memakai AppOps Android. Perilaku dapat berbeda menurut versi Android dan ROM.", Modifier.padding(horizontal = 18.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(Modifier.padding(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("RUN_IN_BACKGROUND: $bg1 · RUN_ANY_IN_BACKGROUND: $bg2", style = MaterialTheme.typography.labelSmall)
+                    Text("Pembatasan memakai AppOps Android. Perilaku dapat berbeda menurut versi Android dan ROM.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(enabled = !busy && bg1 != "unsupported" && bg2 != "unsupported" && (bg1 != "ignore" || bg2 != "ignore"), onClick = {
                             pending = Phase15Pending("Batasi aktivitas latar belakang?", "Dua AppOps background untuk aplikasi ini akan diatur ke ignore. Notifikasi dan sinkronisasi aplikasi bisa tertunda.", "Batasi") {
                                 val first = PerAppPrivacyManager.setAppOp(context.applicationContext, current.packageName, "RUN_IN_BACKGROUND", "ignore")
@@ -259,7 +255,7 @@ fun PerAppPrivacyScreen() {
                 }
 
                 SectionCard("Pemantauan akses sensor") {
-                    Text("Metadata AppOps saja: jenis operasi dan status yang dilaporkan Android. Tidak merekam gambar, audio, lokasi, atau payload sensor.", Modifier.padding(horizontal = 18.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Metadata AppOps saja: jenis operasi dan status yang dilaporkan Android. Tidak merekam gambar, audio, lokasi, atau payload sensor.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     ActionRow("Periksa metadata akses", "Kamera, mikrofon, lokasi, kontak, SMS, dan clipboard bila tersedia", "Pindai") {
                         thread {
                             val r = PerAppPrivacyManager.sensorMetadata(current.packageName)
@@ -267,15 +263,15 @@ fun PerAppPrivacyScreen() {
                         }
                     }
                     if (metadata.isNotEmpty()) {
-                        Text(metadata, Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp), style = MaterialTheme.typography.bodySmall)
+                        Text(metadata, Modifier.fillMaxWidth().padding(vertical = 6.dp), style = MaterialTheme.typography.bodySmall)
                     }
                 }
 
                 SectionCard("Firewall internet per aplikasi") {
-                    Text("Backend aktif: modul Mora Privacy Shield melalui fwset (root). Komponen sistem, VPN, dan connector dikecualikan.", Modifier.padding(horizontal = 18.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Backend aktif: modul Mora Privacy Shield melalui fwset (root). Komponen sistem, VPN, dan connector dikecualikan.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     val mode = PerAppPrivacyManager.firewallMode(current.packageName, Store.cfg)
-                    Text("Mode saat ini: $mode", Modifier.padding(horizontal = 18.dp), style = MaterialTheme.typography.labelMedium)
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Mode saat ini: $mode", style = MaterialTheme.typography.labelMedium)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         for ((m, label) in listOf("none" to "Bebas", "wifi" to "Wi-Fi", "mobile" to "Seluler", "both" to "Semua")) {
                             FilterChip(
                                 selected = mode == m,
@@ -295,7 +291,7 @@ fun PerAppPrivacyScreen() {
                 }
 
                 SectionCard("Emergency Restore") {
-                    Text("Kembalikan izin, AppOps clipboard/background, dan mode firewall ke nilai sebelum perubahan Phase 15 terakhir yang tersimpan.", Modifier.padding(horizontal = 18.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Kembalikan izin, AppOps clipboard/background, dan mode firewall ke nilai sebelum perubahan Phase 15 terakhir yang tersimpan.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Button(enabled = !busy, onClick = {
                         pending = Phase15Pending(
                             "Pulihkan semua perubahan?",
@@ -304,7 +300,7 @@ fun PerAppPrivacyScreen() {
                         ) {
                             PerAppPrivacyManager.restore(context.applicationContext, current.packageName, Store.cfg)
                         }
-                    }, modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp)) { Text("Emergency Restore") }
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Emergency Restore") }
                 }
 
                 if (status.isNotEmpty()) {

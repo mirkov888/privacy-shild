@@ -34,7 +34,7 @@ fun ScreenTimeCard() {
         val total = (snapshot.screenOnMs + snapshot.standbyMs).coerceAtLeast(1L)
         val activeRatio = (snapshot.screenOnMs.toFloat() / total.toFloat()).coerceIn(0f, 1f)
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
+            Modifier.fillMaxWidth().padding(vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

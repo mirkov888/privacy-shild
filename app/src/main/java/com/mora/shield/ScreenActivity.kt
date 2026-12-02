@@ -12,8 +12,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -50,10 +48,10 @@ fun ActivityScreen() {
         (appQuery.isBlank() || e.pkg.contains(appQuery, true) || (labels[e.pkg] ?: "").contains(appQuery, true)) &&
         (start == null || e.ts >= start) && (end == null || e.ts <= end)
     }
-    Column(Modifier.fillMaxSize()) {
-        OutlinedTextField(query, { query = it }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), singleLine = true, label = { Text("Cari kejadian, domain, atau detail") })
-        OutlinedTextField(appQuery, { appQuery = it }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), singleLine = true, label = { Text("Filter aplikasi / package") })
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        OutlinedTextField(query, { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Cari kejadian, domain, atau detail") })
+        OutlinedTextField(appQuery, { appQuery = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Filter aplikasi / package") })
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.weight(1f)) {
                 OutlinedTextField(fromDate, { fromDate = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Dari (YYYY-MM-DD)") })
             }
@@ -62,7 +60,7 @@ fun ActivityScreen() {
             }
         }
         Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             FilterChip(selected = filter.isEmpty(), onClick = { filter = "" }, label = { Text("Semua (${list.size})") })
@@ -73,31 +71,26 @@ fun ActivityScreen() {
         if (list.isEmpty()) {
             EmptyHint("Belum ada kejadian. Nyalakan 'Pantau akses' di Pengaturan > Pemantauan.")
         } else {
-            LazyColumn(Modifier.weight(1f), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyColumn(Modifier.weight(1f), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(list) { e ->
-                    Card(
-                        Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
-                    ) {
-                        Column(Modifier.padding(14.dp)) {
-                            val who = if (e.pkg.isEmpty()) "Sistem" else (labels[e.pkg] ?: e.pkg)
-                            Text(who, fontWeight = FontWeight.SemiBold, maxLines = 2, softWrap = true)
-                            Text(typeName(e.type) + (if (e.detail.isNotEmpty()) " · " + e.detail else ""), style = MaterialTheme.typography.bodyMedium, softWrap = true)
-                            val domainCandidate = Regex("(?i)(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+[a-z]{2,63}")
-                                .find(e.detail)?.value?.lowercase()
-                            if (domainCandidate != null && HostInputValidator.domainOk(domainCandidate)) {
-                                TextButton(onClick = {
-                                    Store.run("hosts add white $domainCandidate", "Domain diizinkan: $domainCandidate") { Store.refresh(Store.appCtx) }
-                                }) { Text("Izinkan domain") }
-                            }
-                            Text(fmtTime(e.ts), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    MoraCard {
+                        val who = if (e.pkg.isEmpty()) "Sistem" else (labels[e.pkg] ?: e.pkg)
+                        Text(who, fontWeight = FontWeight.SemiBold, maxLines = 2, softWrap = true)
+                        Text(typeName(e.type) + (if (e.detail.isNotEmpty()) " · " + e.detail else ""), style = MaterialTheme.typography.bodyMedium, softWrap = true)
+                        val domainCandidate = Regex("(?i)(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+[a-z]{2,63}")
+                            .find(e.detail)?.value?.lowercase()
+                        if (domainCandidate != null && HostInputValidator.domainOk(domainCandidate)) {
+                            TextButton(onClick = {
+                                Store.run("hosts add white $domainCandidate", "Domain diizinkan: $domainCandidate") { Store.refresh(Store.appCtx) }
+                            }) { Text("Izinkan domain") }
                         }
+                        Text(fmtTime(e.ts), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
         }
         if (Store.events.isNotEmpty()) {
-            TextButton(onClick = { confirmClear = true }, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Hapus riwayat kejadian") }
+            TextButton(onClick = { confirmClear = true }) { Text("Hapus riwayat kejadian") }
         }
     }
     if (confirmClear) Confirm("Hapus riwayat?", "Semua kejadian di modul dihapus. Statistik ikut kosong.", "Hapus", { confirmClear = false }) {

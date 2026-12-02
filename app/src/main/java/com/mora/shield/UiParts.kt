@@ -58,14 +58,14 @@ fun SectionCard(
 ) {
     var open by remember { mutableStateOf(startOpen || !collapsible) }
     Card(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp).animateContentSize(animationSpec = tween(220)),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.34f)),
+        modifier = Modifier.fillMaxWidth().animateContentSize(animationSpec = tween(220)),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)),
         shape = RoundedCornerShape(20.dp)
     ) {
         Column(Modifier.padding(vertical = 16.dp)) {
             Row(
                 Modifier.fillMaxWidth().then(if (collapsible) Modifier.clickable { open = !open } else Modifier)
-                    .padding(horizontal = 18.dp),
+                    .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
@@ -87,7 +87,7 @@ fun SectionCard(
             }
             if (open) {
                 Spacer(Modifier.height(6.dp))
-                content()
+                Column(Modifier.padding(horizontal = 16.dp)) { content() }
             }
         }
     }
@@ -98,8 +98,7 @@ fun InfoNote(text: String, warn: Boolean = false) {
     val bg = if (warn) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer
     val fg = if (warn) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer
     Box(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(18.dp)).background(bg).padding(14.dp)
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(bg).padding(14.dp)
     ) { Text(text, color = fg, style = MaterialTheme.typography.bodyMedium) }
 }
 
@@ -124,7 +123,7 @@ fun SwitchRow(
     val on = Store.cfg.on(key)
     var ask by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         RowText(title, sub, Modifier.weight(1f))
@@ -156,7 +155,7 @@ fun DryRow(key: String, what: String) {
     val dry = Store.cfg.dry(key)
     var ask by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         RowText(
@@ -193,7 +192,7 @@ fun ChoiceRow(
     val label = options.firstOrNull { it.first == cur }?.second ?: cur.ifEmpty { "—" }
     Row(
         Modifier.fillMaxWidth().clickableRow { if (Store.installed) open = true }
-            .padding(horizontal = 18.dp, vertical = 10.dp),
+            .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         RowText(title, sub, Modifier.weight(1f))
@@ -240,7 +239,7 @@ fun ChoiceRow(
 @Composable
 fun ActionRow(title: String, sub: String? = null, button: String, danger: Boolean = false, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp),
+        Modifier.fillMaxWidth().padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         RowText(title, sub, Modifier.weight(1f))
@@ -260,7 +259,7 @@ fun ActionRow(title: String, sub: String? = null, button: String, danger: Boolea
 
 @Composable
 fun Divider() {
-    HorizontalDivider(Modifier.padding(horizontal = 18.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 }
 
 /** Dialog konfirmasi sederhana. */
@@ -307,7 +306,7 @@ fun BarList(rows: List<Pair<String, Int>>, color: Color) {
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(rows) { shown = true }
     val max = (rows.maxOfOrNull { it.second } ?: 1).coerceAtLeast(1)
-    Column(Modifier.padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for ((label, n) in rows) {
             val frac by animateFloatAsState(targetValue = if (shown) n.toFloat() / max else 0f, animationSpec = tween(700), label = "bar")
             Column {
@@ -331,7 +330,7 @@ fun BarList(rows: List<Pair<String, Int>>, color: Color) {
 @Composable
 fun Hourly(values: IntArray, color: Color) {
     val max = (values.maxOrNull() ?: 1).coerceAtLeast(1)
-    Column(Modifier.padding(horizontal = 18.dp)) {
+    Column {
         Row(Modifier.fillMaxWidth().height(86.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.Bottom) {
             for (v in values) {
                 val h = if (v == 0) 3f else 8f + 78f * v / max

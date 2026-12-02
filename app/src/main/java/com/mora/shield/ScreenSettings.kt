@@ -67,8 +67,8 @@ private fun BannerSettingsCard() {
     }
     SectionCard("Banner Beranda", "Pilih banner dari ZIP koleksi. Banner bawaan tetap tersedia sebagai default.") {
         Text("Banner aktif: " + if (BannerStore.selectedIndex == 0) "Bawaan Mora Shield" else "Banner " + BannerStore.selectedIndex,
-            modifier = Modifier.padding(horizontal = 18.dp), style = MaterialTheme.typography.bodyMedium)
-        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            style = MaterialTheme.typography.bodyMedium)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             androidx.compose.material3.Button(onClick = { picker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }) {
                 Text("Impor banner ZIP")
             }
@@ -78,12 +78,12 @@ private fun BannerSettingsCard() {
             }) { Text("Atur ulang default") }
         }
         if (files.isNotEmpty()) {
-            Text("Pilih salah satu dari " + files.size + " gambar:", modifier = Modifier.padding(horizontal = 18.dp),
+            Text("Pilih salah satu dari " + files.size + " gambar:", 
                 style = MaterialTheme.typography.labelLarge)
             files.forEachIndexed { index, file ->
                 val bitmap = remember(file.absolutePath, file.lastModified()) { BitmapFactory.decodeFile(file.absolutePath) }
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 5.dp)
+                    Modifier.fillMaxWidth().padding(vertical = 5.dp)
                         .clickable { BannerStore.select(ctx, index + 1) },
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -102,7 +102,7 @@ private fun BannerSettingsCard() {
         } else {
             EmptyHint("Belum ada banner kustom. Impor file banner1.zip dari penyimpanan HP.")
         }
-        if (message.isNotBlank()) Text(message, modifier = Modifier.padding(horizontal = 18.dp),
+        if (message.isNotBlank()) Text(message, 
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
     }
 }
@@ -110,7 +110,10 @@ private fun BannerSettingsCard() {
 @Composable
 fun SettingsScreen() {
     val ctx = LocalContext.current
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
+    Column(
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
         PageIntro("Pengaturan", "Atur perlindungan privasi dan perilaku sistem dari satu tempat.")
         BannerSettingsCard()
         if (Store.installed) PolicyProfilesCard()
@@ -140,7 +143,7 @@ fun ProfileCard() {
     var pick by remember { mutableStateOf<String?>(null) }
     val cur = Store.cfg["profile"] ?: "custom"
     SectionCard("Profil cepat", "Satu ketukan menerapkan sekumpulan proteksi. Profil saat ini: $cur") {
-        Row(Modifier.padding(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for ((id, label) in listOf("basic" to "Dasar", "journalist" to "Jurnalis", "paranoid" to "Penuh", "off" to "Mati")) {
                 FilterChip(selected = cur == id, onClick = { pick = id }, label = { Text(label) })
             }
@@ -148,7 +151,7 @@ fun ProfileCard() {
         Text(
             "Profil hanya mengatur saklar inti (iklan, telemetri, DNS, kunci, sensor). Pengaturan lanjutan di bawah tidak diubah.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp)
+            modifier = Modifier.padding(vertical = 8.dp)
         )
     }
     val p = pick
@@ -164,7 +167,7 @@ fun MonitorCard(ctx: Context) {
     val prefs = ctx.getSharedPreferences("mora", Context.MODE_PRIVATE)
     var svc by remember { mutableStateOf(prefs.getBoolean("service", true)) }
     SectionCard("Pemantauan", "Seperti indikator privasi GrapheneOS: tahu siapa mengakses apa", collapsible = true) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             RowText("Notifikasi kejadian", "Layanan latar di aplikasi ini; tombol Blokir/Izinkan/Abaikan di notifikasi", Modifier.weight(1f))
             Spacer(Modifier.width(12.dp))
             Switch(checked = svc, onCheckedChange = { on ->
@@ -177,13 +180,13 @@ fun MonitorCard(ctx: Context) {
                 }
             })
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             RowText("Sembunyikan dari tangkapan layar", "Layar aplikasi hitam di daftar aplikasi terbaru dan tidak bisa di-screenshot. Berlaku setelah aplikasi dibuka ulang.", Modifier.weight(1f))
             Spacer(Modifier.width(12.dp))
             var sec by remember { mutableStateOf(prefs.getBoolean("secure", true)) }
             Switch(checked = sec, onCheckedChange = { on -> sec = on; prefs.edit().putBoolean("secure", on).apply() })
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             RowText("Kunci aplikasi", "Membuka Mora Shield harus memakai PIN/pola/sidik jari layar kunci. Terkunci lagi setelah 30 detik di latar belakang.", Modifier.weight(1f))
             Spacer(Modifier.width(12.dp))
             Switch(checked = Store.appLock, onCheckedChange = { on ->
@@ -197,7 +200,7 @@ fun MonitorCard(ctx: Context) {
                 }
             })
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             RowText("Notifikasi statistik", "Notifikasi tetap seperti TCCM: skor, kejadian hari ini, baterai, patch. Diperbarui tiap menit.", Modifier.weight(1f))
             Spacer(Modifier.width(12.dp))
             var sn by remember { mutableStateOf(prefs.getBoolean("statnotif", true)) }
@@ -264,7 +267,7 @@ fun ContentCard() {
 @Composable
 fun ProtectedRow(title: String, key: String, onOff: (String) -> Unit) {
     val on = Store.cfg.on(key)
-    Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         RowText(title, null, Modifier.weight(1f))
         Switch(checked = on, onCheckedChange = { v -> if (v) Store.set(key, "1") else onOff(key) })
     }
@@ -396,9 +399,9 @@ fun TriggerCard() {
     var rec by remember { mutableStateOf(false) }
     var wipe by remember { mutableStateOf<String?>(null) }
     SectionCard("Pemicu darurat", "Aksi otomatis. Semua mulai dalam MODE UJI; hapus data butuh persetujuan terpisah.", collapsible = true, startOpen = false) {
-        Text("Kombinasi tombol", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp))
+        Text("Kombinasi tombol", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(vertical = 4.dp))
         SwitchRow("Aktifkan kombinasi tombol", "Pola tekanan volume/daya memicu aksi", "kt_on")
-        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             RowText("Pola saat ini", (Store.cfg["kt_seq"] ?: "").ifEmpty { "belum diatur" }, Modifier.weight(1f))
             TextButton(onClick = { rec = true }) { Text("Rekam") }
         }
@@ -407,7 +410,7 @@ fun TriggerCard() {
         DryRow("kt_dry", "aksi tombol")
         ActionRow("Uji pemicu tombol", "Hanya notifikasi uji, tidak menjalankan aksi", "Uji") { Store.run("acttest kt", "Uji dikirim") }
         Divider()
-        Text("Dead-man switch", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp))
+        Text("Dead-man switch", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(vertical = 4.dp))
         SwitchRow("Aktifkan dead-man switch", "Bertindak bila HP tidak dibuka beberapa hari", "dm_on")
         ChoiceRow("Tahap 1 setelah", "dm_d1", nums(1, 3, 7, 14, 30, unit = " hari"), "7")
         ChoiceRow("Aksi tahap 1", "dm_a1", listOf("reboot" to "Reboot terkunci", "poweroff" to "Matikan HP", "lockdown" to "Lockdown"), "reboot")
@@ -415,12 +418,12 @@ fun TriggerCard() {
         ChoiceRow("Aksi tahap 2", "dm_a2", ACTS_ALL, "reboot", confirmValue = "wipe" to WIPE_WARN)
         Approval("dm_wipe_ok", "Setujui HAPUS DATA oleh dead-man", "dm_a2") { wipe = it }
         DryRow("dm_dry", "aksi dead-man")
-        Row(Modifier.padding(horizontal = 18.dp)) {
+        Row {
             TextButton(onClick = { Store.run("acttest dm1", "Uji tahap 1 dikirim") }) { Text("Uji tahap 1") }
             TextButton(onClick = { Store.run("acttest dm2", "Uji tahap 2 dikirim") }) { Text("Uji tahap 2") }
         }
         Divider()
-        Text("Salah PIN berulang", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp))
+        Text("Salah PIN berulang", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(vertical = 4.dp))
         SwitchRow("Aktifkan", "Aksi setelah N kali salah memasukkan PIN layar kunci", "fp_on")
         ChoiceRow("Jumlah salah", "fp_n", nums(5, 6, 8, 10, 15, 20, 30), "10")
         ChoiceRow("Aksi", "fp_act", ACTS_ALL.filter { true }, "reboot", confirmValue = "wipe" to WIPE_WARN)
@@ -442,7 +445,7 @@ fun Approval(approveKey: String, title: String, actKey: String, ask: (String) ->
     val usesWipe = (Store.cfg[actKey] ?: "") == "wipe"
     if (!usesWipe && !Store.cfg.on(approveKey)) return
     val on = Store.cfg.on(approveKey)
-    Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         RowText(title, "Pengaman terpisah. Tanpa ini aksi hapus data ditolak.", Modifier.weight(1f))
         Spacer(Modifier.width(12.dp))
         Switch(checked = on, onCheckedChange = { v -> if (v) ask(approveKey) else Store.set(approveKey, "0") })
@@ -493,7 +496,7 @@ fun MultiRow(title: String, key: String, options: List<Pair<String, String>>, de
     var open by remember { mutableStateOf(false) }
     var sel by remember { mutableStateOf(cur) }
     Row(
-        Modifier.fillMaxWidth().clickableRow { sel = cur; open = true }.padding(horizontal = 18.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().clickableRow { sel = cur; open = true }.padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         RowText(title, null, Modifier.weight(1f))
@@ -536,7 +539,7 @@ fun TorAppsRow() {
     var open by remember { mutableStateOf(false) }
     var sel by remember { mutableStateOf(cur) }
     Row(
-        Modifier.fillMaxWidth().clickableRow { sel = cur; open = true }.padding(horizontal = 18.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().clickableRow { sel = cur; open = true }.padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         RowText("Aplikasi lewat Tor", null, Modifier.weight(1f))
@@ -579,7 +582,7 @@ fun VpnCard() {
         Text(
             "VPN Android selalu-aktif: " + (if (always.isEmpty()) "tidak diatur" else always) + (if (always.isNotEmpty()) (if (lock) " · blokir tanpa VPN: ya" else " · blokir tanpa VPN: tidak") else ""),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp)
+            modifier = Modifier.padding(vertical = 2.dp)
         )
         SwitchRow("Kill switch modul", "Putus internet bila VPN/Tor terputus", "killswitch", confirmOn = "Bila VPN belum aktif, internet akan terputus. Bila terkunci, pakai 'Perbaiki internet' di Beranda.")
         AppPickRow("Aplikasi VPN yang diizinkan", "vpn_pkgs", "bawaan (WireGuard, Mullvad, Proton, OpenVPN, Orbot, dll.)")
@@ -600,7 +603,7 @@ fun AppPickRow(title: String, key: String, emptyLabel: String) {
     var open by remember { mutableStateOf(false) }
     var sel by remember { mutableStateOf(cur) }
     Row(
-        Modifier.fillMaxWidth().clickableRow { sel = cur; open = true }.padding(horizontal = 18.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().clickableRow { sel = cur; open = true }.padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         RowText(title, if (cur.isEmpty()) emptyLabel else null, Modifier.weight(1f))

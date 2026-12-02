@@ -20,11 +20,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -49,7 +46,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -292,38 +288,7 @@ private fun parseSavedNetworks(output: String): List<SavedNetwork> {
 }
 
 // ---------- Komponen UI ----------
-
-@Composable
-private fun NetCard(content: @Composable () -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-    ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
-    }
-}
-
-@Composable
-private fun SectionTitle(text: String) {
-    Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-}
-
-@Composable
-private fun InfoRow(label: String, value: String) {
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 5.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.width(110.dp)
-        )
-        Text(value, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-    }
-}
+// MoraCard, SectionHeader, InfoRow, StatTile memakai versi bersama dari UiKit.kt.
 
 @Composable
 private fun SpeedReadout(label: String, bps: Long, color: Color, modifier: Modifier = Modifier) {
@@ -336,24 +301,6 @@ private fun SpeedReadout(label: String, bps: Long, color: Color, modifier: Modif
             Text(unit, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Text(mbpsOf(bps), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-@Composable
-private fun StatTile(label: String, value: String, modifier: Modifier = Modifier) {
-    Card(
-        modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.6f))
-    ) {
-        Column(
-            Modifier.fillMaxWidth().padding(vertical = 12.dp, horizontal = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
     }
 }
 
@@ -478,7 +425,7 @@ fun NetworkToolsScreen() {
 
         // ---------- Kecepatan real-time ----------
         item {
-            NetCard {
+            MoraCard {
                 Row(
                     Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -486,17 +433,7 @@ fun NetworkToolsScreen() {
                 ) {
                     Text("Kecepatan saat ini", fontWeight = FontWeight.SemiBold)
                     val transport = link?.transport ?: "—"
-                    Card(
-                        shape = RoundedCornerShape(50),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-                    ) {
-                        Text(
-                            transport,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
-                    }
+                    StatusChip(transport)
                 }
                 if (!trafficSupported) {
                     Text(
@@ -539,7 +476,7 @@ fun NetworkToolsScreen() {
 
         // ---------- Tes kecepatan aktif ----------
         item {
-            NetCard {
+            MoraCard {
                 Text("Tes kecepatan", fontWeight = FontWeight.SemiBold)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     StatTile("Ping (ms)", testPingMs?.toString() ?: "—", Modifier.weight(1f))
@@ -603,9 +540,9 @@ fun NetworkToolsScreen() {
         }
 
         // ---------- Info koneksi ----------
-        item { SectionTitle("Koneksi aktif") }
+        item { SectionHeader("Koneksi aktif") }
         item {
-            NetCard {
+            MoraCard {
                 val info = link
                 if (info == null) {
                     Text("Memuat…", style = MaterialTheme.typography.bodySmall)
@@ -629,9 +566,9 @@ fun NetworkToolsScreen() {
         }
 
         // ---------- Pengaturan WiFi ----------
-        item { SectionTitle("Pengaturan WiFi") }
+        item { SectionHeader("Pengaturan WiFi") }
         item {
-            NetCard {
+            MoraCard {
                 Row(
                     Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -706,9 +643,9 @@ fun NetworkToolsScreen() {
         }
 
         if (scanEntries.isNotEmpty()) {
-            item { SectionTitle("Jaringan sekitar") }
+            item { SectionHeader("Jaringan sekitar") }
             items(scanEntries, key = { it.bssid + it.ssid }) { entry ->
-                NetCard {
+                MoraCard {
                     Row(
                         Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -749,7 +686,7 @@ fun NetworkToolsScreen() {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                SectionTitle("Jaringan tersimpan")
+                SectionHeader("Jaringan tersimpan")
                 TextButton(enabled = !busy && rootOk, onClick = { refreshSaved() }) { Text("Muat ulang") }
             }
         }
@@ -771,7 +708,7 @@ fun NetworkToolsScreen() {
             }
         } else {
             items(savedNetworks, key = { it.id }) { net ->
-                NetCard {
+                MoraCard {
                     Row(
                         Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,

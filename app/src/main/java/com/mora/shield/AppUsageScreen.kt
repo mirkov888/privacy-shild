@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -87,26 +85,24 @@ fun AppUsageScreen() {
 
     LaunchedEffect(days) { reload() }
 
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         PageIntro("Statistik penggunaan aplikasi", "Durasi aplikasi berada di latar depan. Android membatasi data ini dan memerlukan izin Akses penggunaan.")
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = days == 1, onClick = { days = 1 }, label = { Text("24 jam") })
             FilterChip(selected = days == 7, onClick = { days = 7 }, label = { Text("7 hari") })
             FilterChip(selected = days == 30, onClick = { days = 30 }, label = { Text("30 hari") })
         }
         if (!access) {
-            Card(Modifier.fillMaxWidth().padding(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Izin belum diberikan", fontWeight = FontWeight.SemiBold)
-                    Text("Aktifkan Akses penggunaan untuk Mora Shield di pengaturan Android. Data tidak dikirim ke server.", style = MaterialTheme.typography.bodyMedium)
-                    Button(onClick = {
-                        context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    }) { Text("Buka Akses penggunaan") }
-                    TextButton(onClick = { reload() }) { Text("Periksa lagi") }
-                }
+            MoraCard {
+                Text("Izin belum diberikan", fontWeight = FontWeight.SemiBold)
+                Text("Aktifkan Akses penggunaan untuk Mora Shield di pengaturan Android. Data tidak dikirim ke server.", style = MaterialTheme.typography.bodyMedium)
+                Button(onClick = {
+                    context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }) { Text("Buka Akses penggunaan") }
+                TextButton(onClick = { reload() }) { Text("Periksa lagi") }
             }
         } else {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("${rows.size} aplikasi tercatat", style = MaterialTheme.typography.labelLarge)
                 TextButton(onClick = { reload() }) { Text("Muat ulang") }
             }
@@ -117,18 +113,16 @@ fun AppUsageScreen() {
             } else {
                 LazyColumn(
                     Modifier.weight(1f),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 6.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(rows, key = { it.packageName }) { row ->
-                        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))) {
-                            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(row.label, fontWeight = FontWeight.SemiBold, maxLines = 2)
-                                Text(row.packageName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(durationLabel(row.foregroundMs), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                                Text("Terakhir digunakan: " + if (row.lastUsed > 0) java.text.DateFormat.getDateTimeInstance().format(java.util.Date(row.lastUsed)) else "—",
-                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
+                        MoraCard {
+                            Text(row.label, fontWeight = FontWeight.SemiBold, maxLines = 2)
+                            Text(row.packageName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(durationLabel(row.foregroundMs), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                            Text("Terakhir digunakan: " + if (row.lastUsed > 0) java.text.DateFormat.getDateTimeInstance().format(java.util.Date(row.lastUsed)) else "—",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
