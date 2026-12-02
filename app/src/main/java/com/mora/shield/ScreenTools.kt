@@ -42,7 +42,7 @@ fun ToolsScreen() {
     }
     var confirm by remember { mutableStateOf("") }
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
-        PageIntro("Alat", "Diagnostik, pemantauan layar, dan utilitas lanjutan. Terminal tersedia di halaman tersendiri.")
+        PageIntro("Alat", "Diagnostik, pemantauan layar, dan utilitas lanjutan. Terminal tersedia di halaman tersendiri.", modifier = Modifier.padding(horizontal = 16.dp))
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             LinkCard()
             ScreenTimeCard()

@@ -93,7 +93,7 @@ fun ActivityMonitorScreen(initialSection: String = "DASHBOARD") {
     }
 
     Column(Modifier.fillMaxSize()) {
-        PageIntro("Monitor", "Pantau aktivitas aplikasi, jaringan, dan sinyal keamanan perangkat.")
+        PageIntro("Monitor", "Pantau aktivitas aplikasi, jaringan, dan sinyal keamanan perangkat.", modifier = Modifier.padding(horizontal = 16.dp))
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)

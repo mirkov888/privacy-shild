@@ -266,6 +266,7 @@ object Store {
     }
 
     fun fwSet(pkg: String, mode: String) {
+        if (!Ps.safe(pkg)) return
         thread {
             val r = Ps.run("fwset $pkg $mode")
             message = if (r.ok) "Firewall diperbarui" else "Gagal: " + r.out.take(120)

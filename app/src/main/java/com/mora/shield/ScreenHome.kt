@@ -39,7 +39,7 @@ import androidx.compose.ui.unit.sp
 
 @Composable
 fun HomeScreen() {
-    val s = Store.stats()
+    val s = remember(Store.events, Store.apps, Store.cfg) { Store.stats() }
     val bannerContext = LocalContext.current
     LaunchedEffect(bannerContext) { BannerStore.load(bannerContext) }
     var confirmLock by remember { mutableStateOf(false) }
@@ -274,7 +274,7 @@ fun SituationCard() {
 @Composable
 fun WeeklyCard() {
     val ctx = LocalContext.current
-    val rows = Store.weekly()
+    val rows = remember(Store.events, Store.apps) { Store.weekly() }
     MoraCard {
         SectionHeader("Laporan 7 hari", "Dibanding 7 hari sebelumnya (dari kejadian yang tersimpan)")
         if (rows.isEmpty()) {

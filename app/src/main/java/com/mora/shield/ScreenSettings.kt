@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -496,7 +497,7 @@ fun MultiRow(title: String, key: String, options: List<Pair<String, String>>, de
     var open by remember { mutableStateOf(false) }
     var sel by remember { mutableStateOf(cur) }
     Row(
-        Modifier.fillMaxWidth().clickableRow { sel = cur; open = true }.padding(vertical = 10.dp),
+        Modifier.fillMaxWidth().clickableRow { sel = cur; open = true }.heightIn(min = 48.dp).padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         RowText(title, null, Modifier.weight(1f))
@@ -539,7 +540,7 @@ fun TorAppsRow() {
     var open by remember { mutableStateOf(false) }
     var sel by remember { mutableStateOf(cur) }
     Row(
-        Modifier.fillMaxWidth().clickableRow { sel = cur; open = true }.padding(vertical = 10.dp),
+        Modifier.fillMaxWidth().clickableRow { sel = cur; open = true }.heightIn(min = 48.dp).padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         RowText("Aplikasi lewat Tor", null, Modifier.weight(1f))
@@ -603,7 +604,7 @@ fun AppPickRow(title: String, key: String, emptyLabel: String) {
     var open by remember { mutableStateOf(false) }
     var sel by remember { mutableStateOf(cur) }
     Row(
-        Modifier.fillMaxWidth().clickableRow { sel = cur; open = true }.padding(vertical = 10.dp),
+        Modifier.fillMaxWidth().clickableRow { sel = cur; open = true }.heightIn(min = 48.dp).padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         RowText(title, if (cur.isEmpty()) emptyLabel else null, Modifier.weight(1f))

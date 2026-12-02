@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Bundle
 
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 
@@ -52,6 +53,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 
 import androidx.compose.ui.Modifier
@@ -133,9 +135,12 @@ fun MoraApp() {
         return
     }
 
-    var selectedTab by remember {
+    var selectedTab by rememberSaveable {
         mutableIntStateOf(0)
     }
+
+    // Sub-layar (indeks >= 4) dibuka dari "Lainnya" (3): Back kembali ke sana, bukan keluar aplikasi.
+    BackHandler(enabled = selectedTab >= 4) { selectedTab = 3 }
 
     val snackbarHostState = remember {
         SnackbarHostState()
