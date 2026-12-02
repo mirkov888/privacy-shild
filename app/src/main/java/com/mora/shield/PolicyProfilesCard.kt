@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -41,7 +40,7 @@ fun PolicyProfilesCard() {
     var selected by remember { mutableStateOf("") }
     SectionCard("Profil kebijakan", "Preset mengubah sakelar yang tercantum. Tinjau kembali pengaturan setelah menerapkan.") {
         POLICY_PRESETS.forEach { preset ->
-            Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(preset.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text(preset.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("${preset.values.size} kebijakan akan diubah", style = MaterialTheme.typography.labelSmall)
@@ -63,6 +62,6 @@ fun PolicyProfilesCard() {
                 }
             }
         }
-        if (applying) Text("Jangan tutup aplikasi sampai proses selesai.", modifier = Modifier.padding(horizontal = 18.dp), style = MaterialTheme.typography.bodySmall)
+        if (applying) Text("Jangan tutup aplikasi sampai proses selesai.", style = MaterialTheme.typography.bodySmall)
     }
 }

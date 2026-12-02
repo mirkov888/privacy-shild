@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -87,10 +88,11 @@ fun IdentityStudioScreen() {
         sessionSeed = FingerprintProtectionEngine.newSessionSeed()
     }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer
                 )
@@ -142,37 +144,33 @@ fun IdentityStudioScreen() {
             selected = engine.selectedProfile()
         }) }
         item {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Identitas perangkat saat ini", style = MaterialTheme.typography.titleMedium)
-                    Text("${device.manufacturer} ${device.model}", style = MaterialTheme.typography.bodyLarge)
-                    Text("Brand: ${device.brand} • Device: ${device.device}", style = MaterialTheme.typography.bodySmall)
-                    Text("Android ${device.androidRelease} (SDK ${device.sdkInt}) • Patch ${device.securityPatch.ifBlank { "tidak tersedia" }}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+            MoraCard {
+                SectionHeader("Identitas perangkat saat ini")
+                Text("${device.manufacturer} ${device.model}", style = MaterialTheme.typography.bodyLarge)
+                Text("Brand: ${device.brand} • Device: ${device.device}", style = MaterialTheme.typography.bodySmall)
+                Text("Android ${device.androidRelease} (SDK ${device.sdkInt}) • Patch ${device.securityPatch.ifBlank { "tidak tersedia" }}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         item {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("System & Fingerprint Protection", style = MaterialTheme.typography.titleMedium)
-                    Text("Pengaturan ini aktif hanya di WebView lokal Mora Identity Studio. Bukan spoofing global untuk Chrome, Firefox, atau aplikasi lain.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    ProtectionSwitch("Canvas protection", "Ganggu pembacaan pixel dengan perubahan minimal yang konsisten selama satu sesi.", protection.canvasProtection) {
-                        updateProtection(protection.copy(canvasProtection = it))
-                    }
-                    ProtectionSwitch("WebGL protection", "Sembunyikan renderer detail dan blokir ekstensi debug renderer pada WebView preview.", protection.webGlProtection) {
-                        updateProtection(protection.copy(webGlProtection = it))
-                    }
-                    ProtectionSwitch("Sinkronkan User-Agent + Client Hints", "Gunakan metadata native WebView bila fitur didukung dan profil memakai Chromium.", protection.syncClientHints) {
-                        updateProtection(protection.copy(syncClientHints = it))
-                    }
-                    ProtectionSwitch("Randomisasi per sesi", "Seed Canvas baru setiap sesi; hasil tetap konsisten selama sesi tersebut.", protection.randomizePerSession) {
-                        updateProtection(protection.copy(randomizePerSession = it))
-                    }
-                    ProtectionSwitch("Proteksi WebRTC & media", "Nonaktifkan koneksi peer dan akses kamera/mikrofon hanya di preview Mora.", protection.webRtcProtection) {
-                        updateProtection(protection.copy(webRtcProtection = it))
-                    }
-                    Text("Profile isolation aktif untuk preview Mora. WebRTC dan permintaan kamera/mikrofon diblokir bila proteksinya aktif. Pengaturan ini tidak mengubah browser eksternal.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+            MoraCard {
+                SectionHeader("System & Fingerprint Protection")
+                Text("Pengaturan ini aktif hanya di WebView lokal Mora Identity Studio. Bukan spoofing global untuk Chrome, Firefox, atau aplikasi lain.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                ProtectionSwitch("Canvas protection", "Ganggu pembacaan pixel dengan perubahan minimal yang konsisten selama satu sesi.", protection.canvasProtection) {
+                    updateProtection(protection.copy(canvasProtection = it))
                 }
+                ProtectionSwitch("WebGL protection", "Sembunyikan renderer detail dan blokir ekstensi debug renderer pada WebView preview.", protection.webGlProtection) {
+                    updateProtection(protection.copy(webGlProtection = it))
+                }
+                ProtectionSwitch("Sinkronkan User-Agent + Client Hints", "Gunakan metadata native WebView bila fitur didukung dan profil memakai Chromium.", protection.syncClientHints) {
+                    updateProtection(protection.copy(syncClientHints = it))
+                }
+                ProtectionSwitch("Randomisasi per sesi", "Seed Canvas baru setiap sesi; hasil tetap konsisten selama sesi tersebut.", protection.randomizePerSession) {
+                    updateProtection(protection.copy(randomizePerSession = it))
+                }
+                ProtectionSwitch("Proteksi WebRTC & media", "Nonaktifkan koneksi peer dan akses kamera/mikrofon hanya di preview Mora.", protection.webRtcProtection) {
+                    updateProtection(protection.copy(webRtcProtection = it))
+                }
+                Text("Profile isolation aktif untuk preview Mora. WebRTC dan permintaan kamera/mikrofon diblokir bila proteksinya aktif. Pengaturan ini tidak mengubah browser eksternal.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
             }
         }
         item { IdentityRandomizationCard(platform, onRandomized = {
@@ -181,23 +179,27 @@ fun IdentityStudioScreen() {
             sessionSeed = FingerprintProtectionEngine.newSessionSeed()
         }) }
         item {
-            Text("Platform profil browser", style = MaterialTheme.typography.titleMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                IdentityPlatform.values().take(3).forEach { p -> FilterChip(selected = platform == p, onClick = { platform = p }, label = { Text(p.label) }) }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                IdentityPlatform.values().drop(3).forEach { p -> FilterChip(selected = platform == p, onClick = { platform = p }, label = { Text(p.label) }) }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionHeader("Platform profil browser")
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    IdentityPlatform.values().take(3).forEach { p -> FilterChip(selected = platform == p, onClick = { platform = p }, label = { Text(p.label) }) }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    IdentityPlatform.values().drop(3).forEach { p -> FilterChip(selected = platform == p, onClick = { platform = p }, label = { Text(p.label) }) }
+                }
             }
         }
         item {
-            OutlinedTextField(
-                value = profileQuery,
-                onValueChange = { profileQuery = it.take(80) },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Cari merek, model, atau browser") },
-                singleLine = true
-            )
-            Text("${visibleProfiles.size} profil cocok dari ${profiles.size} profil ${platform.label}.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = profileQuery,
+                    onValueChange = { profileQuery = it.take(80) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Cari merek, model, atau browser") },
+                    singleLine = true
+                )
+                Text("${visibleProfiles.size} profil cocok dari ${profiles.size} profil ${platform.label}.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
         items(visibleProfiles, key = { it.id }, contentType = { "identity-profile" }) { profile ->
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
@@ -210,6 +212,7 @@ fun IdentityStudioScreen() {
                         }
                     },
                     modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(20.dp),
                     colors = CardDefaults.cardColors(containerColor = if (selected?.id == profile.id) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
                 ) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -222,81 +225,77 @@ fun IdentityStudioScreen() {
             }
         }
         item {
-            Card(Modifier.fillMaxWidth().animateContentSize()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Profil terpilih", style = MaterialTheme.typography.titleMedium)
-                    if (selected == null) {
-                        Text("Belum ada profil dipilih.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    } else {
-                        Text("${selected!!.manufacturer} ${selected!!.model} • ${selected!!.browser}")
-                        Text(selected!!.purpose, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        OutlinedButton(onClick = { clipboard.setText(AnnotatedString(selected!!.userAgent)) }, Modifier.fillMaxWidth()) { Text("Salin User-Agent") }
-                        OutlinedButton(onClick = { showWebPreview = !showWebPreview }, Modifier.fillMaxWidth()) { Text(if (showWebPreview) "Sembunyikan WebView Preview" else "Tes di WebView Mora") }
-                        if (showWebPreview) {
-                            val previewSeed = if (protection.randomizePerSession) sessionSeed else "profile-${selected!!.id}"
-                            IdentityWebViewPreview(selected!!, protection, previewSeed)
-                            TextButton(onClick = { sessionSeed = FingerprintProtectionEngine.newSessionSeed() }) { Text("Buat sesi baru") }
-                        }
-                        if (engine.isCustomProfile(selected!!.id)) {
-                            TextButton(onClick = {
-                                engine.deleteCustomProfile(selected!!.id)
-                                selected = engine.selectedProfile()
-                                refreshKey++
-                                Store.message = "Profil kustom dihapus"
-                            }) { Text("Hapus profil kustom") }
-                        }
+            MoraCard(modifier = Modifier.animateContentSize()) {
+                SectionHeader("Profil terpilih")
+                if (selected == null) {
+                    Text("Belum ada profil dipilih.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    Text("${selected!!.manufacturer} ${selected!!.model} • ${selected!!.browser}")
+                    Text(selected!!.purpose, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    OutlinedButton(onClick = { clipboard.setText(AnnotatedString(selected!!.userAgent)) }, Modifier.fillMaxWidth()) { Text("Salin User-Agent") }
+                    OutlinedButton(onClick = { showWebPreview = !showWebPreview }, Modifier.fillMaxWidth()) { Text(if (showWebPreview) "Sembunyikan WebView Preview" else "Tes di WebView Mora") }
+                    if (showWebPreview) {
+                        val previewSeed = if (protection.randomizePerSession) sessionSeed else "profile-${selected!!.id}"
+                        IdentityWebViewPreview(selected!!, protection, previewSeed)
+                        TextButton(onClick = { sessionSeed = FingerprintProtectionEngine.newSessionSeed() }) { Text("Buat sesi baru") }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = {
-                            val p = engine.randomProfile(platform)
-                            if (p != null && engine.select(p.id)) {
-                                selected = p
-                                sessionSeed = FingerprintProtectionEngine.newSessionSeed()
-                                Store.message = "Profil acak dipilih: ${p.model}"
-                            }
-                        }, Modifier.weight(1f)) { Text("Randomize") }
-                        OutlinedButton(onClick = {
-                            engine.clearSelection()
-                            selected = null
-                            Store.message = "Pilihan profil direset"
-                        }, Modifier.weight(1f)) { Text("Reset") }
+                    if (engine.isCustomProfile(selected!!.id)) {
+                        TextButton(onClick = {
+                            engine.deleteCustomProfile(selected!!.id)
+                            selected = engine.selectedProfile()
+                            refreshKey++
+                            Store.message = "Profil kustom dihapus"
+                        }) { Text("Hapus profil kustom") }
                     }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = {
+                        val p = engine.randomProfile(platform)
+                        if (p != null && engine.select(p.id)) {
+                            selected = p
+                            sessionSeed = FingerprintProtectionEngine.newSessionSeed()
+                            Store.message = "Profil acak dipilih: ${p.model}"
+                        }
+                    }, Modifier.weight(1f)) { Text("Randomize") }
+                    OutlinedButton(onClick = {
+                        engine.clearSelection()
+                        selected = null
+                        Store.message = "Pilihan profil direset"
+                    }, Modifier.weight(1f)) { Text("Reset") }
                 }
             }
         }
         item {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Pengelola profil kustom", style = MaterialTheme.typography.titleMedium)
-                    Text("Profil baru masuk ke platform yang sedang dipilih: ${platform.label}.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    OutlinedTextField(value = customName, onValueChange = { customName = it.take(80) }, modifier = Modifier.fillMaxWidth(), label = { Text("Nama profil") }, singleLine = true)
-                    OutlinedTextField(value = customUserAgent, onValueChange = { customUserAgent = it.take(512) }, modifier = Modifier.fillMaxWidth(), label = { Text("User-Agent") }, minLines = 3)
-                    Button(onClick = {
-                        val error = IdentityProfileValidator.validate(customName, customUserAgent)
-                        if (error != null) Store.message = error
-                        else {
-                            val saved = engine.saveCustomProfile(platform, customName, customUserAgent)
-                            if (saved != null) {
-                                engine.select(saved.id)
-                                selected = saved
-                                customName = ""
-                                customUserAgent = ""
-                                refreshKey++
-                                sessionSeed = FingerprintProtectionEngine.newSessionSeed()
-                                Store.message = "Profil kustom disimpan"
-                            } else Store.message = "Gagal menyimpan profil"
-                        }
-                    }, modifier = Modifier.fillMaxWidth()) { Text("Simpan profil kustom") }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { clipboard.setText(AnnotatedString(engine.exportCustomProfilesJson())); Store.message = "JSON profil kustom disalin" }, modifier = Modifier.weight(1f)) { Text("Ekspor JSON") }
-                        OutlinedButton(onClick = {
-                            val added = engine.importCustomProfilesJson(clipboard.getText()?.text.orEmpty())
+            MoraCard {
+                SectionHeader("Pengelola profil kustom")
+                Text("Profil baru masuk ke platform yang sedang dipilih: ${platform.label}.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(value = customName, onValueChange = { customName = it.take(80) }, modifier = Modifier.fillMaxWidth(), label = { Text("Nama profil") }, singleLine = true)
+                OutlinedTextField(value = customUserAgent, onValueChange = { customUserAgent = it.take(512) }, modifier = Modifier.fillMaxWidth(), label = { Text("User-Agent") }, minLines = 3)
+                Button(onClick = {
+                    val error = IdentityProfileValidator.validate(customName, customUserAgent)
+                    if (error != null) Store.message = error
+                    else {
+                        val saved = engine.saveCustomProfile(platform, customName, customUserAgent)
+                        if (saved != null) {
+                            engine.select(saved.id)
+                            selected = saved
+                            customName = ""
+                            customUserAgent = ""
                             refreshKey++
-                            Store.message = if (added > 0) "$added profil berhasil diimpor" else "Tidak ada profil valid di clipboard"
-                        }, modifier = Modifier.weight(1f)) { Text("Impor clipboard") }
+                            sessionSeed = FingerprintProtectionEngine.newSessionSeed()
+                            Store.message = "Profil kustom disimpan"
+                        } else Store.message = "Gagal menyimpan profil"
                     }
-                    Text("Profil kustom tersimpan: ${customProfiles.size}. Favorit ditandai ★ dan diurutkan lebih dulu.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }, modifier = Modifier.fillMaxWidth()) { Text("Simpan profil kustom") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { clipboard.setText(AnnotatedString(engine.exportCustomProfilesJson())); Store.message = "JSON profil kustom disalin" }, modifier = Modifier.weight(1f)) { Text("Ekspor JSON") }
+                    OutlinedButton(onClick = {
+                        val added = engine.importCustomProfilesJson(clipboard.getText()?.text.orEmpty())
+                        refreshKey++
+                        Store.message = if (added > 0) "$added profil berhasil diimpor" else "Tidak ada profil valid di clipboard"
+                    }, modifier = Modifier.weight(1f)) { Text("Impor clipboard") }
                 }
+                Text("Profil kustom tersimpan: ${customProfiles.size}. Favorit ditandai ★ dan diurutkan lebih dulu.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         item {
@@ -332,62 +331,60 @@ private fun IdentityAndroidIntegrationCard() {
     var report by remember { mutableStateOf<IdentityAndroidIntegrationReport?>(null) }
     var scanning by remember { mutableStateOf(false) }
 
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Android Integration & Compatibility", style = MaterialTheme.typography.titleMedium)
+    MoraCard {
+        SectionHeader("Android Integration & Compatibility")
+        Text(
+            "Pemeriksaan bersifat read-only. Scan root hanya berjalan setelah tombol ditekan; tidak ada modul yang dipasang atau diubah.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Button(
+            enabled = !scanning,
+            onClick = {
+                scanning = true
+                scope.launch {
+                    try {
+                        report = withContext(Dispatchers.IO) {
+                            IdentityAndroidIntegration.scan(context.applicationContext)
+                        }
+                    } catch (error: Exception) {
+                        Store.message = "Scan kompatibilitas gagal: ${error.message ?: "kesalahan tidak diketahui"}"
+                    } finally {
+                        scanning = false
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(if (scanning) "Memeriksa…" else "Scan kompatibilitas Android")
+        }
+        OutlinedButton(
+            onClick = {
+                Store.message = if (IdentityAndroidIntegration.openWebViewSettings(context)) {
+                    "Pengaturan WebView Android dibuka"
+                } else {
+                    "Pengaturan WebView tidak tersedia pada ROM ini"
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Buka pengaturan provider WebView") }
+
+        report?.let { r ->
+            Text("WebView: ${r.webViewProvider} · ${r.webViewVersion}", style = MaterialTheme.typography.bodyMedium)
+            Text("User-Agent Metadata: ${if (r.userAgentMetadataSupported) "didukung" else "tidak didukung"}")
+            Text("Document Start Script: ${if (r.documentStartScriptSupported) "didukung" else "tidak didukung"}")
+            Text("Root: ${r.rootManager}")
+            Text("LSPosed: ${r.lsPosedStatus}", style = MaterialTheme.typography.bodySmall)
+            Text("Browser terpasang yang dapat membuka HTTPS: ${r.browsers.size}")
+            r.browsers.forEach { browser ->
+                Text("• ${browser.label} (${browser.packageName})", style = MaterialTheme.typography.bodySmall)
+            }
             Text(
-                "Pemeriksaan bersifat read-only. Scan root hanya berjalan setelah tombol ditekan; tidak ada modul yang dipasang atau diubah.",
+                "Browser eksternal hanya dideteksi. Mora tidak menerapkan User-Agent, hook, atau fingerprint profile ke Chrome/Firefox/Brave dan browser lain.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Button(
-                enabled = !scanning,
-                onClick = {
-                    scanning = true
-                    scope.launch {
-                        try {
-                            report = withContext(Dispatchers.IO) {
-                                IdentityAndroidIntegration.scan(context.applicationContext)
-                            }
-                        } catch (error: Exception) {
-                            Store.message = "Scan kompatibilitas gagal: ${error.message ?: "kesalahan tidak diketahui"}"
-                        } finally {
-                            scanning = false
-                        }
-                    }
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(if (scanning) "Memeriksa…" else "Scan kompatibilitas Android")
-            }
-            OutlinedButton(
-                onClick = {
-                    Store.message = if (IdentityAndroidIntegration.openWebViewSettings(context)) {
-                        "Pengaturan WebView Android dibuka"
-                    } else {
-                        "Pengaturan WebView tidak tersedia pada ROM ini"
-                    }
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Buka pengaturan provider WebView") }
-
-            report?.let { r ->
-                Text("WebView: ${r.webViewProvider} · ${r.webViewVersion}", style = MaterialTheme.typography.bodyMedium)
-                Text("User-Agent Metadata: ${if (r.userAgentMetadataSupported) "didukung" else "tidak didukung"}")
-                Text("Document Start Script: ${if (r.documentStartScriptSupported) "didukung" else "tidak didukung"}")
-                Text("Root: ${r.rootManager}")
-                Text("LSPosed: ${r.lsPosedStatus}", style = MaterialTheme.typography.bodySmall)
-                Text("Browser terpasang yang dapat membuka HTTPS: ${r.browsers.size}")
-                r.browsers.forEach { browser ->
-                    Text("• ${browser.label} (${browser.packageName})", style = MaterialTheme.typography.bodySmall)
-                }
-                Text(
-                    "Browser eksternal hanya dideteksi. Mora tidak menerapkan User-Agent, hook, atau fingerprint profile ke Chrome/Firefox/Brave dan browser lain.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            } ?: Text("Belum dipindai.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        } ?: Text("Belum dipindai.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -400,43 +397,41 @@ private fun IdentityRecoveryCard(onRestored: () -> Unit) {
     var confirmRollback by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
 
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Backup, Validation & Rollback", style = MaterialTheme.typography.titleMedium)
-            Text(
-                "Backup mencakup profil browser kustom/favorit, profil aktif, pengaturan proteksi, dan label kompatibilitas per-app. Data keamanan perangkat tidak diekspor.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Button(
-                onClick = {
-                    val json = recovery.exportBackupJson()
-                    clipboard.setText(AnnotatedString(json))
-                    status = "Backup lengkap disalin ke clipboard"
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Ekspor backup JSON") }
-            OutlinedButton(
-                onClick = {
-                    val raw = clipboard.getText()?.text.orEmpty()
-                    val validation = IdentityProfileRecoveryManager.validateBackupJson(raw)
-                    if (validation == null) confirmRestore = true else status = validation
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Validasi & impor dari clipboard") }
-            OutlinedButton(
-                enabled = recovery.hasRollbackPoint(),
-                onClick = { confirmRollback = true },
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Rollback ke backup sebelumnya") }
-            Text(
-                if (recovery.hasRollbackPoint()) "Rollback point tersedia." else "Rollback point akan dibuat otomatis sebelum impor backup.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            if (status.isNotBlank()) {
-                Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-            }
+    MoraCard {
+        SectionHeader("Backup, Validation & Rollback")
+        Text(
+            "Backup mencakup profil browser kustom/favorit, profil aktif, pengaturan proteksi, dan label kompatibilitas per-app. Data keamanan perangkat tidak diekspor.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Button(
+            onClick = {
+                val json = recovery.exportBackupJson()
+                clipboard.setText(AnnotatedString(json))
+                status = "Backup lengkap disalin ke clipboard"
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Ekspor backup JSON") }
+        OutlinedButton(
+            onClick = {
+                val raw = clipboard.getText()?.text.orEmpty()
+                val validation = IdentityProfileRecoveryManager.validateBackupJson(raw)
+                if (validation == null) confirmRestore = true else status = validation
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Validasi & impor dari clipboard") }
+        OutlinedButton(
+            enabled = recovery.hasRollbackPoint(),
+            onClick = { confirmRollback = true },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Rollback ke backup sebelumnya") }
+        Text(
+            if (recovery.hasRollbackPoint()) "Rollback point tersedia." else "Rollback point akan dibuat otomatis sebelum impor backup.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        if (status.isNotBlank()) {
+            Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
         }
     }
 

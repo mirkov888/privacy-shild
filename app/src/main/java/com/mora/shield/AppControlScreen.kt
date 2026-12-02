@@ -155,33 +155,31 @@ fun AppControlScreen() {
         }
     }
 
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         PageIntro("Kontrol aplikasi", "Bekukan aplikasi atau sembunyikan ikon launcher tanpa menonaktifkannya.")
         if (rootAvailable == false) {
-            Card(Modifier.fillMaxWidth().padding(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Akses root tidak tersedia", fontWeight = FontWeight.SemiBold)
-                    Text("Izinkan Mora Shield melalui KernelSU-Next atau Magisk, lalu muat ulang.")
-                    Button(onClick = { reload() }) { Text("Periksa root lagi") }
-                }
+            MoraCard {
+                Text("Akses root tidak tersedia", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.error)
+                Text("Izinkan Mora Shield melalui KernelSU-Next atau Magisk, lalu muat ulang.")
+                Button(onClick = { reload() }) { Text("Periksa root lagi") }
             }
         } else {
             OutlinedTextField(
                 value = query, onValueChange = { query = it }, singleLine = true,
                 label = { Text("Cari nama atau package") },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(22.dp)
             )
-            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected = filter == "all", onClick = { filter = "all" }, label = { Text("Semua") })
                 FilterChip(selected = filter == "enabled", onClick = { filter = "enabled" }, label = { Text("Aktif") })
                 FilterChip(selected = filter == "disabled", onClick = { filter = "disabled" }, label = { Text("Dibekukan") })
                 FilterChip(selected = filter == "hidden", onClick = { filter = "hidden" }, label = { Text("Disembunyikan") })
                 TextButton(onClick = { reload() }) { Text("Refresh") }
             }
-            Text("${visible.size} aplikasi · ${apps.count { it.disabled }} dibekukan · ${apps.count { it.hidden }} disembunyikan", Modifier.padding(horizontal = 18.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium)
+            Text("${visible.size} aplikasi · ${apps.count { it.disabled }} dibekukan · ${apps.count { it.hidden }} disembunyikan", style = MaterialTheme.typography.labelMedium)
             if (loading) {
-                Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     CircularProgressIndicator()
                     Text("Memindai aplikasi…", Modifier.padding(top = 8.dp))
                 }
@@ -190,12 +188,12 @@ fun AppControlScreen() {
             } else {
                 LazyColumn(
                     Modifier.weight(1f),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(visible, key = { it.packageName }) { app ->
-                        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f))) {
-                            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        MoraCard {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 if (app.icon != null) Image(app.icon, null, Modifier.size(42.dp))
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(app.label, fontWeight = FontWeight.SemiBold)
@@ -213,9 +211,9 @@ fun AppControlScreen() {
                 }
             }
         }
-        status?.let { Text(it, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.primary) }
+        status?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
         Text("Sembunyikan menonaktifkan komponen ikon launcher saja. Aplikasi tetap terpasang dan dapat berjalan, serta paketnya tetap terlihat melalui Settings, ADB, dan pemeriksaan sistem. Aplikasi sistem dan Mora Shield dilindungi.",
-            Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 
     pending?.let { app ->

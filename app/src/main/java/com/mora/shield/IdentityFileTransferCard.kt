@@ -4,13 +4,9 @@ import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -23,7 +19,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import com.mora.shield.identity.IdentityEngine
 import com.mora.shield.identity.IdentityProfileRecoveryManager
 import kotlinx.coroutines.Dispatchers
@@ -129,36 +124,29 @@ fun IdentityFileTransferCard(onUpdated: () -> Unit) {
         }
     }
 
-    Card(Modifier.fillMaxWidth()) {
-        Column(
-            Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text("Impor / Ekspor Berkas", style = MaterialTheme.typography.titleMedium)
-            Text(
-                "Simpan profil browser sebagai JSON atau pindahkan seluruh pengaturan Identity Studio beserta baseline identitas asli yang baca-saja melalui backup. File dipilih sendiri melalui pemilih dokumen Android.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            OutlinedButton(
-                onClick = { exportProfiles.launch("mora-identity-profiles.json") },
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Ekspor profil browser (.json)") }
-            OutlinedButton(
-                onClick = { importProfiles.launch(arrayOf("application/json", "text/*")) },
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Impor profil browser (.json)") }
-            Button(
-                onClick = { exportBackup.launch("mora-identity-backup.json") },
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Ekspor backup lengkap") }
-            OutlinedButton(
-                onClick = { importBackup.launch(arrayOf("application/json", "text/*")) },
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Pilih backup untuk dipulihkan") }
-            if (status.isNotBlank()) {
-                Text(status, style = MaterialTheme.typography.bodySmall)
-            }
+    MoraCard {
+        SectionHeader(
+            "Impor / Ekspor Berkas",
+            "Simpan profil browser sebagai JSON atau pindahkan seluruh pengaturan Identity Studio beserta baseline identitas asli yang baca-saja melalui backup. File dipilih sendiri melalui pemilih dokumen Android."
+        )
+        OutlinedButton(
+            onClick = { exportProfiles.launch("mora-identity-profiles.json") },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Ekspor profil browser (.json)") }
+        OutlinedButton(
+            onClick = { importProfiles.launch(arrayOf("application/json", "text/*")) },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Impor profil browser (.json)") }
+        Button(
+            onClick = { exportBackup.launch("mora-identity-backup.json") },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Ekspor backup lengkap") }
+        OutlinedButton(
+            onClick = { importBackup.launch(arrayOf("application/json", "text/*")) },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Pilih backup untuk dipulihkan") }
+        if (status.isNotBlank()) {
+            Text(status, style = MaterialTheme.typography.bodySmall)
         }
     }
 

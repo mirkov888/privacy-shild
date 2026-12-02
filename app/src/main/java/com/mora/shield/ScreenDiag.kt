@@ -8,7 +8,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -45,10 +44,10 @@ fun DiagCard() {
     SectionCard("Uji sistem", "Memeriksa fitur modul mana yang benar-benar jalan di HP ini", collapsible = true, startOpen = false) {
         ActionRow("Jalankan uji sistem", "Hanya membaca; tidak mengubah pengaturan", "Uji") { Store.runSelftest() }
         if (Store.testSum.isNotEmpty()) {
-            Text(Store.testSum, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp))
+            Text(Store.testSum, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 4.dp))
         }
         for (t in Store.tests) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 3.dp), verticalAlignment = Alignment.Top) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.Top) {
                 Text(if (t.status == "PASS") "✔" else if (t.status == "FAIL") "✖" else "–", color = statusColor(t.status), modifier = Modifier.width(22.dp))
                 Column {
                     Text(t.name, style = MaterialTheme.typography.bodyMedium)
@@ -64,10 +63,10 @@ fun DiagCard() {
             val bad = shown.count { it.sev == "high" || it.sev == "warn" }
             Text(
                 if (bad == 0) "Tidak ada yang perlu dicurigai (di luar yang sudah kamu tandai dikenal)." else "$bad temuan perlu dicek.",
-                fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp)
+                fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 4.dp)
             )
             for (r in shown) {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp)) {
+                Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("●", color = statusColor(r.sev), modifier = Modifier.width(20.dp))
                         Text(kindName(r.kind) + " · " + r.id, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
@@ -79,7 +78,7 @@ fun DiagCard() {
                     }
                 }
             }
-            if (known.isNotEmpty()) TextButton(onClick = { Known.clear(ctx); knownTick++ }, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Reset tanda dikenal") }
+            if (known.isNotEmpty()) TextButton(onClick = { Known.clear(ctx); knownTick++ }) { Text("Reset tanda dikenal") }
         }
         EmptyHint("Daftar indikator sendiri: taruh nama paket (satu per baris) di /data/adb/privacyshield/indicators.txt. Aplikasi ini tidak punya internet, jadi daftar harus kamu bawa sendiri.")
     }

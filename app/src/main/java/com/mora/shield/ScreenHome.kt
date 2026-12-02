@@ -6,26 +6,19 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,9 +27,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 @Composable
 fun HomeScreen() {
@@ -47,69 +46,72 @@ fun HomeScreen() {
     var confirmFix by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
         Hero(s.score)
-        StatusCard()
-        EcosystemDashboard()
-        if (Store.installed) {
-            BootGuardCard()
-            SecurityCard()
-            SituationCard()
-            SectionCard("Skor perlindungan", "Berdasarkan ${SCORE_KEYS.size} proteksi inti yang aktif") {
-                Row(Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column {
-                        val on = SCORE_KEYS.count { Store.cfg.on(it) }
-                        Text("$on dari ${SCORE_KEYS.size} aktif", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            when {
-                                s.score >= 70 -> "Perlindungan kuat."
-                                s.score >= 40 -> "Cukup. Aktifkan lebih banyak di tab Pengaturan."
-                                else -> "Masih rendah. Coba profil Jurnalis di Pengaturan."
-                            },
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                StatTile("${s.total}", "kejadian 7 hari", Modifier.weight(1f))
-                StatTile("${s.blockedApps}", "app diblokir", Modifier.weight(1f))
-                StatTile("${s.newApps}", "app baru ditahan", Modifier.weight(1f))
-            }
-            WeeklyCard()
-            SectionCard("Jam rawan", "Kapan aplikasi paling sering mengakses sensor/data (7 hari)") {
-                Hourly(s.hourly, MaterialTheme.colorScheme.primary)
-            }
-            SectionCard("Jenis kejadian", "7 hari terakhir") {
-                if (s.byType.isEmpty()) EmptyHint("Belum ada kejadian. Nyalakan pemantauan di Pengaturan.")
-                else BarList(s.byType.map { Pair(typeName(it.first), it.second) }, MaterialTheme.colorScheme.tertiary)
-            }
-            SectionCard("Aplikasi paling aktif", "Berdasarkan jumlah kejadian") {
-                if (s.topApps.isEmpty()) EmptyHint("Belum ada data.")
-                else BarList(s.topApps, MaterialTheme.colorScheme.primary)
-            }
-            SectionCard("Tingkat pelacak", "Hasil pindai SDK pada aplikasi terpasang") {
-                Row(Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val cols = listOf(
-                        MaterialTheme.colorScheme.primary, Color(0xFFE0B341),
-                        Color(0xFFE8833A), MaterialTheme.colorScheme.error
+        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            StatusCard()
+            EcosystemDashboard()
+            if (Store.installed) {
+                BootGuardCard()
+                SecurityCard()
+                SituationCard()
+                MoraCard {
+                    SectionHeader("Skor perlindungan", "Berdasarkan ${SCORE_KEYS.size} proteksi inti yang aktif")
+                    val on = SCORE_KEYS.count { Store.cfg.on(it) }
+                    Text("$on dari ${SCORE_KEYS.size} aktif", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        when {
+                            s.score >= 70 -> "Perlindungan kuat."
+                            s.score >= 40 -> "Cukup. Aktifkan lebih banyak di tab Pengaturan."
+                            else -> "Masih rendah. Coba profil Jurnalis di Pengaturan."
+                        },
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Donut(s.levels, cols)
-                    Spacer(Modifier.width(18.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        val names = listOf("Bersih", "Rendah", "Sedang", "Tinggi")
-                        for (i in 0..3) {
-                            Text("${names[i]}: ${s.levels[i]}", style = MaterialTheme.typography.bodyMedium, color = cols[i])
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    StatTile(label = "kejadian 7 hari", value = "${s.total}", modifier = Modifier.weight(1f), valueColor = null)
+                    StatTile(label = "app diblokir", value = "${s.blockedApps}", modifier = Modifier.weight(1f), valueColor = null)
+                    StatTile(label = "app baru ditahan", value = "${s.newApps}", modifier = Modifier.weight(1f), valueColor = null)
+                }
+                WeeklyCard()
+                MoraCard {
+                    SectionHeader("Jam rawan", "Kapan aplikasi paling sering mengakses sensor/data (7 hari)")
+                    Hourly(s.hourly, MaterialTheme.colorScheme.primary)
+                }
+                MoraCard {
+                    SectionHeader("Jenis kejadian", "7 hari terakhir")
+                    if (s.byType.isEmpty()) EmptyHint("Belum ada kejadian. Nyalakan pemantauan di Pengaturan.")
+                    else BarList(s.byType.map { Pair(typeName(it.first), it.second) }, MaterialTheme.colorScheme.tertiary)
+                }
+                MoraCard {
+                    SectionHeader("Aplikasi paling aktif", "Berdasarkan jumlah kejadian")
+                    if (s.topApps.isEmpty()) EmptyHint("Belum ada data.")
+                    else BarList(s.topApps, MaterialTheme.colorScheme.primary)
+                }
+                MoraCard {
+                    SectionHeader("Tingkat pelacak", "Hasil pindai SDK pada aplikasi terpasang")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        val cols = listOf(
+                            MaterialTheme.colorScheme.primary, Color(0xFFE0B341),
+                            Color(0xFFE8833A), MaterialTheme.colorScheme.error
+                        )
+                        Donut(s.levels, cols)
+                        Spacer(Modifier.width(18.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            val names = listOf("Bersih", "Rendah", "Sedang", "Tinggi")
+                            for (i in 0..3) {
+                                Text("${names[i]}: ${s.levels[i]}", style = MaterialTheme.typography.bodyMedium, color = cols[i])
+                            }
                         }
                     }
+                    if (Store.apps.none { it.score > 0 }) {
+                        EmptyHint("Belum ada hasil pindai. Jalankan di tab Alat.")
+                    }
                 }
-                if (Store.apps.none { it.score > 0 }) {
-                    Spacer(Modifier.height(6.dp))
-                    EmptyHint("Belum ada hasil pindai. Jalankan di tab Alat.")
+                MoraCard {
+                    SectionHeader("Aksi cepat")
+                    ActionRow("Lockdown", "Matikan biometrik dan kunci layar", "Kunci") { confirmLock = true }
+                    Divider()
+                    ActionRow("Perbaiki internet", "Matikan kill switch, firewall, DNS pribadi lalu sambung ulang Wi-Fi", "Perbaiki") { confirmFix = true }
                 }
-            }
-            SectionCard("Aksi cepat") {
-                ActionRow("Lockdown", "Matikan biometrik dan kunci layar", "Kunci") { confirmLock = true }
-                Divider()
-                ActionRow("Perbaiki internet", "Matikan kill switch, firewall, DNS pribadi lalu sambung ulang Wi-Fi", "Perbaiki") { confirmFix = true }
             }
         }
     }
@@ -119,14 +121,6 @@ fun HomeScreen() {
     if (confirmFix) Confirm("Perbaiki internet?", "Mematikan kill switch, firewall, DNS pribadi, dan beberapa proteksi jaringan.", "Perbaiki", { confirmFix = false }) {
         Store.run("netfix", "Pengaturan jaringan dipulihkan")
     }
-}
-
-@Composable
-fun EmptyHint(text: String) {
-    Text(
-        text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp)
-    )
 }
 
 @Composable
@@ -196,30 +190,28 @@ fun SecurityCard() {
     } catch (e: Exception) { null }
     val eos = Store.cfg["eos"] == "1"
     val rel = Store.cfg["android_rel"] ?: ""
-    SectionCard("Keamanan sistem", "Pembaruan adalah perlindungan terbaik") {
+    MoraCard {
+        SectionHeader("Keamanan sistem", "Pembaruan adalah perlindungan terbaik")
         Text(
             (if (eos) "/e/OS ${Store.cfg["eos_ver"] ?: ""}".trim() else "Android") + (if (rel.isNotEmpty()) " · Android $rel" else ""),
-            style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 18.dp)
+            style = MaterialTheme.typography.bodyMedium
         )
         if (patch.isNotEmpty()) {
             val old = age != null && age > 75
             Text(
                 "Patch keamanan: $patch" + (if (age != null) " ($age hari lalu)" else ""),
                 style = MaterialTheme.typography.bodyMedium,
-                color = if (old) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp)
+                color = if (old) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
             )
             if (old) Text(
                 "Patch sudah lama. Periksa pembaruan sistem; celah yang belum ditambal bisa dipakai penyadap.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(horizontal = 18.dp)
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error
             )
         }
         if (eos && Store.cfg["adv_privacy"] == "1") {
             Text(
                 "Advanced Privacy terpasang" + (if ((Store.cfg["vpn_active"] ?: "0") != "0") " · VPN lokal aktif" else ""),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp)
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
         ActionRow("Pembaruan sistem", null, "Buka") {
@@ -261,16 +253,16 @@ fun SituationCard() {
         "travel" to "USB terkunci, ADB mati, aplikasi baru ditahan, pantau akses dan data keluar, biometrik mati setelah 8 jam, reboot tiap 24 jam (tetap mode uji bila belum kamu matikan).",
         "home" to "Melonggarkan: USB data, biometrik, Bluetooth/NFC, timer Wi-Fi, kill switch, reboot otomatis dan pemicu tombol dimatikan. Iklan dan telemetri tetap diblokir."
     )
-    SectionCard("Profil situasi", "Satu ketukan untuk keadaan tertentu" + (if (cur.isNotEmpty()) ". Terakhir: $cur" else "")) {
-        Row(Modifier.padding(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    MoraCard {
+        SectionHeader("Profil situasi", "Satu ketukan untuk keadaan tertentu" + (if (cur.isNotEmpty()) ". Terakhir: $cur" else ""))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for ((id, label) in listOf("demo" to "Demo/Protes", "travel" to "Perjalanan", "home" to "Rumah")) {
                 androidx.compose.material3.FilterChip(selected = cur == id, onClick = { pick = id }, label = { Text(label) })
             }
         }
         Text(
             "Tidak pernah mengubah mode uji, persetujuan hapus data, atau perlindungan terkunci PIN.",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp)
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
     val p = pick
@@ -283,13 +275,14 @@ fun SituationCard() {
 fun WeeklyCard() {
     val ctx = LocalContext.current
     val rows = Store.weekly()
-    SectionCard("Laporan 7 hari", "Dibanding 7 hari sebelumnya (dari kejadian yang tersimpan)") {
+    MoraCard {
+        SectionHeader("Laporan 7 hari", "Dibanding 7 hari sebelumnya (dari kejadian yang tersimpan)")
         if (rows.isEmpty()) {
             EmptyHint("Belum cukup data.")
-            return@SectionCard
+            return@MoraCard
         }
         for (r in rows) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(typeName(r.type), style = MaterialTheme.typography.bodyLarge)
                     if (r.top.isNotEmpty()) Text("Terbanyak: ${r.top}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

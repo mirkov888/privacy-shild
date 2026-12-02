@@ -3,6 +3,7 @@
 package com.mora.shield
 
 import android.content.Intent
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -43,65 +43,69 @@ fun ToolsScreen() {
     var confirm by remember { mutableStateOf("") }
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
         PageIntro("Alat", "Diagnostik, pemantauan layar, dan utilitas lanjutan. Terminal tersedia di halaman tersendiri.")
-        LinkCard()
-        ScreenTimeCard()
-        if (Store.installed) {
-            DiagCard()
-            RootCard()
-            BackupCard()
-            EncryptedSettingsCard()
-            GuestModeCard()
-            HealthCard()
-            HostsCard()
-            CompatCard()
-        }
-        if (!Store.installed) {
-            StatusCard()
-        } else {
-            SectionCard("Darurat") {
-                ActionRow("PANIC", "Mode pesawat, Bluetooth/NFC mati, cache dibersihkan, layar dikunci", "Jalankan", danger = true) { confirm = "panic" }
-                Divider()
-                ActionRow("Lockdown", "Biometrik mati, hanya PIN", "Kunci") { confirm = "lockdown" }
-                Divider()
-                ActionRow("Reboot terkunci", "Data aman, terkunci sampai PIN diketik", "Reboot") { confirm = "reboot" }
-                Divider()
-                ActionRow("Perbaiki internet", "Pulihkan jaringan bila kill switch/firewall membuat internet mati", "Perbaiki") { confirm = "netfix" }
+        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            LinkCard()
+            ScreenTimeCard()
+            if (Store.installed) {
+                DiagCard()
+                RootCard()
+                BackupCard()
+                EncryptedSettingsCard()
+                GuestModeCard()
+                HealthCard()
+                HostsCard()
+                CompatCard()
             }
-            SectionCard("Pemindaian dan audit") {
-                ActionRow("Pindai SDK pelacak", "Memeriksa semua aplikasi. Hasil di tab Aplikasi dalam beberapa menit.", "Mulai") {
-                    Store.run("trkstart", "Pemindaian dimulai") { Store.refresh(ctx) }
+            if (!Store.installed) {
+                StatusCard()
+            } else {
+                MoraCard {
+                    SectionHeader("Darurat")
+                    ActionRow("PANIC", "Mode pesawat, Bluetooth/NFC mati, cache dibersihkan, layar dikunci", "Jalankan", danger = true) { confirm = "panic" }
+                    Divider()
+                    ActionRow("Lockdown", "Biometrik mati, hanya PIN", "Kunci") { confirm = "lockdown" }
+                    Divider()
+                    ActionRow("Reboot terkunci", "Data aman, terkunci sampai PIN diketik", "Reboot") { confirm = "reboot" }
+                    Divider()
+                    ActionRow("Perbaiki internet", "Pulihkan jaringan bila kill switch/firewall membuat internet mati", "Perbaiki") { confirm = "netfix" }
                 }
-                Divider()
-                ActionRow("Pindai akses sekarang", "Cek cepat siapa memakai sensor saat ini", "Pindai") {
-                    Store.run("monscan", "Selesai") { o -> Store.showText("Hasil pindai", o.ifBlank { "Tidak ada akses aktif." }) }
-                }
-                Divider()
-                ActionRow("Laporan audit", "Ringkasan keamanan perangkat; periksa sebelum dibagikan", "Buat") {
-                    Store.run("report", "Laporan dibuat") { o ->
-                        Store.showText("Laporan audit", o)
-                        reportText = o
+                MoraCard {
+                    SectionHeader("Pemindaian dan audit")
+                    ActionRow("Pindai SDK pelacak", "Memeriksa semua aplikasi. Hasil di tab Aplikasi dalam beberapa menit.", "Mulai") {
+                        Store.run("trkstart", "Pemindaian dimulai") { Store.refresh(ctx) }
                     }
-                }
-                if (reportText.isNotEmpty()) {
-                    ActionRow("Bagikan laporan", null, "Bagikan") {
-                        val i = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, reportText) }
-                        val c = Intent.createChooser(i, "Bagikan laporan").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        ctx.startActivity(c)
+                    Divider()
+                    ActionRow("Pindai akses sekarang", "Cek cepat siapa memakai sensor saat ini", "Pindai") {
+                        Store.run("monscan", "Selesai") { o -> Store.showText("Hasil pindai", o.ifBlank { "Tidak ada akses aktif." }) }
                     }
+                    Divider()
+                    ActionRow("Laporan audit", "Ringkasan keamanan perangkat; periksa sebelum dibagikan", "Buat") {
+                        Store.run("report", "Laporan dibuat") { o ->
+                            Store.showText("Laporan audit", o)
+                            reportText = o
+                        }
+                    }
+                    if (reportText.isNotEmpty()) {
+                        ActionRow("Bagikan laporan", null, "Bagikan") {
+                            val i = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, reportText) }
+                            val c = Intent.createChooser(i, "Bagikan laporan").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            ctx.startActivity(c)
+                        }
+                    }
+                    Divider()
+                    ActionRow("Cek kompatibilitas", "Fitur mana yang didukung ROM ini", "Cek") {
+                        Store.run("compat", "Selesai") { o -> Store.showText("Kompatibilitas", o) }
+                    }
+                    Divider()
+                    ActionRow("Mode MVT 30 menit", "Nyalakan ADB sementara untuk pemeriksaan spyware dari laptop", "Nyalakan") { confirm = "mvt" }
+                    ActionRow("Akhiri mode MVT", null, "Matikan") { Store.run("mvt off", "MVT dimatikan") { Store.refresh(ctx) } }
                 }
-                Divider()
-                ActionRow("Cek kompatibilitas", "Fitur mana yang didukung ROM ini", "Cek") {
-                    Store.run("compat", "Selesai") { o -> Store.showText("Kompatibilitas", o) }
-                }
-                Divider()
-                ActionRow("Mode MVT 30 menit", "Nyalakan ADB sementara untuk pemeriksaan spyware dari laptop", "Nyalakan") { confirm = "mvt" }
-                ActionRow("Akhiri mode MVT", null, "Matikan") { Store.run("mvt off", "MVT dimatikan") { Store.refresh(ctx) } }
+                UltimateCard(ctx)
             }
-            UltimateCard(ctx)
+            KernelCard()
+            ScriptsCard()
+            AboutCard()
         }
-        KernelCard()
-        ScriptsCard()
-        AboutCard()
     }
     when (confirm) {
         "panic" -> Confirm("Jalankan PANIC?", "Mode pesawat, Bluetooth dan NFC mati, cache dibersihkan, layar dikunci.", "Jalankan", { confirm = "" }) { Store.run("panic", "PANIC dijalankan") }
@@ -119,7 +123,8 @@ private var reportText by mutableStateOf("")
 @Composable
 fun UltimateCard(ctx: android.content.Context) {
     var confirm by remember { mutableStateOf("") }
-    SectionCard("UltimatePrivacy", "Ekstensi terpadu di modul. Dukungan sensor tergantung ROM.") {
+    MoraCard {
+        SectionHeader("UltimatePrivacy", "Ekstensi terpadu di modul. Dukungan sensor tergantung ROM.")
         ActionRow("Status", null, "Lihat") {
             thread { val r = Ps.ultimate("status"); Store.showText("UltimatePrivacy", r.out.ifBlank { "Tidak ada keluaran" }) }
         }
@@ -151,18 +156,19 @@ fun UltimateCard(ctx: android.content.Context) {
 @Composable
 fun KernelCard() {
     var confirm by remember { mutableStateOf<Pair<String, String>?>(null) }
-    SectionCard("Kernel Manager", "Hanya governor CPU. Tidak menyentuh voltase, thermal, atau GPU.") {
+    MoraCard {
+        SectionHeader("Kernel Manager", "Hanya governor CPU. Tidak menyentuh voltase, thermal, atau GPU.")
         if (Store.rootOk != true) {
             EmptyHint("Butuh akses root.")
-            return@SectionCard
+            return@MoraCard
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatTile(if (Store.ram >= 0) "${Store.ram}%" else "—", "RAM terpakai", Modifier.weight(1f))
-            StatTile(if (Store.batt.first >= 0) "${Store.batt.first}%" else "—", "Baterai", Modifier.weight(1f))
-            StatTile(if (Store.batt.second >= 0) "${Store.batt.second}°C" else "—", "Suhu baterai", Modifier.weight(1f))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            StatTile(label = "RAM terpakai", value = if (Store.ram >= 0) "${Store.ram}%" else "—", modifier = Modifier.weight(1f), valueColor = null)
+            StatTile(label = "Baterai", value = if (Store.batt.first >= 0) "${Store.batt.first}%" else "—", modifier = Modifier.weight(1f), valueColor = null)
+            StatTile(label = "Suhu baterai", value = if (Store.batt.second >= 0) "${Store.batt.second}°C" else "—", modifier = Modifier.weight(1f), valueColor = null)
         }
-        Text(Store.kernelInfo, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp))
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(Store.kernelInfo, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for ((id, label) in listOf("performance" to "Performa", "balanced" to "Seimbang", "battery" to "Hemat baterai")) {
                 FilterChip(selected = false, onClick = { confirm = Pair("preset:$id", "Preset $label hanya memilih governor yang tersedia pada setiap inti CPU.") }, label = { Text(label) })
             }
@@ -170,7 +176,7 @@ fun KernelCard() {
         if (Store.kernel.isEmpty()) EmptyHint("cpufreq tidak ditemukan atau belum dimuat.")
         for (p in Store.kernel) {
             Divider()
-            Column(Modifier.padding(horizontal = 18.dp, vertical = 8.dp)) {
+            Column(Modifier.padding(vertical = 8.dp)) {
                 Text("${p.name} · ${p.governor}", style = MaterialTheme.typography.titleSmall)
                 Text("Kini ${p.cur} · min ${p.min} · maks ${p.max}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -181,7 +187,7 @@ fun KernelCard() {
             }
         }
         Divider()
-        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             RowText("Pulihkan governor saat boot", "Menyimpan governor sekarang; modul memulihkannya setelah boot selesai", Modifier.weight(1f))
             Spacer(Modifier.width(12.dp))
             Switch(checked = Store.kernelBoot, onCheckedChange = { on ->
@@ -214,16 +220,17 @@ fun ScriptsCard() {
     var newOpen by remember { mutableStateOf(false) }
     var run by remember { mutableStateOf<String?>(null) }
     var del by remember { mutableStateOf<String?>(null) }
-    SectionCard("Script root", "Dijalankan sebagai root. Hanya jalankan yang kamu pahami.") {
+    MoraCard {
+        SectionHeader("Script root", "Dijalankan sebagai root. Hanya jalankan yang kamu pahami.")
         if (Store.rootOk != true) {
             EmptyHint("Butuh akses root.")
-            return@SectionCard
+            return@MoraCard
         }
         ActionRow("Buat script baru", null, "Buat") { newOpen = true }
         if (Store.scripts.isEmpty()) EmptyHint("Belum ada script.")
         for (f in Store.scripts) {
             Divider()
-            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(f, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                 TextButton(onClick = { run = f }) { Text("Jalankan") }
                 TextButton(onClick = { del = f }) { Text("Hapus") }
@@ -269,13 +276,13 @@ fun NewScriptDialog(onDone: () -> Unit) {
 
 @Composable
 fun AboutCard() {
-    SectionCard("Tentang dan diagnostik") {
+    MoraCard {
+        SectionHeader("Tentang dan diagnostik")
         Text(
             "Mora Shield 3 adalah pendamping modul Mora Privacy Shield. Semua kerja berat ada di modul lewat root; aplikasi ini menampilkan statistik dan mengirim perintah. " +
                 "Aplikasi tidak memakai izin internet. Kejadian berasal dari pemeriksaan berkala sehingga akses sangat singkat bisa terlewat, dan isi data tidak bisa dilihat.\n\n" +
                 "Perubahan di WebUI otomatis muncul di sini (modul v3.2+), dan sebaliknya.",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp)
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         ActionRow("Diagnostik", "Kirim hasilnya bila ada masalah", "Jalankan") {
             thread {

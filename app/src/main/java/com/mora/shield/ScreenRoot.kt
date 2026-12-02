@@ -76,7 +76,7 @@ fun RootCard() {
         }
         if (ran) {
             for (f in facts) {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 4.dp)) {
+                Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(if (f.visible) "●" else "○", color = if (f.visible) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary, modifier = Modifier.width(20.dp))
                         Text(f.label + ": " + f.value, style = MaterialTheme.typography.bodyMedium)
@@ -85,7 +85,7 @@ fun RootCard() {
                 }
             }
             Divider()
-            Text("Alat penyembunyi yang terpasang", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp))
+            SectionHeader("Alat penyembunyi yang terpasang")
             val tools = listOf(
                 "Zygisk" to listOf("zygisk"),
                 "Shamiko" to listOf("shamiko"),
@@ -95,7 +95,7 @@ fun RootCard() {
             )
             for ((name, keys) in tools) {
                 val on = mods.any { m -> keys.any { k -> m.contains(k) } && !m.endsWith("(off)") }
-                Text((if (on) "✔ " else "– ") + name, modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp), style = MaterialTheme.typography.bodyMedium)
+                Text((if (on) "✔ " else "– ") + name, modifier = Modifier.padding(vertical = 2.dp), style = MaterialTheme.typography.bodyMedium)
             }
         }
         Text(
@@ -103,7 +103,7 @@ fun RootCard() {
                 "(2) pasang Zygisk Next + Shamiko lalu masukkan aplikasi target ke daftar sembunyi; (3) jangan sembunyikan dari aplikasi yang tidak perlu. " +
                 "Pengaturan per aplikasi itu tetap dilakukan di aplikasi pengelola tersebut, bukan di sini.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp)
+            modifier = Modifier.padding(vertical = 8.dp)
         )
         InfoNote("Menyamarkan bootloader terbuka agar lolos Play Integrity butuh keybox atau atestasi palsu. Itu tidak bisa dilakukan oleh modul ini dan tidak akan saya buatkan; hasilnya juga tidak stabil. Di /e/OS tanpa Google Play Services, aplikasi yang mewajibkan 'strong integrity' memang akan gagal apa pun yang kamu lakukan.")
         ActionRow("Buka pengelola root", "KernelSU / KernelSU Next / Magisk", "Buka") { openRootManager(ctx) }

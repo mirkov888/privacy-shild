@@ -14,7 +14,7 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun PageIntro(title: String, subtitle: String) {
     Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Text(

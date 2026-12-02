@@ -23,7 +23,7 @@ fun GuestModeCard() {
     var minutes by remember { mutableStateOf(60) }
     var askStart by remember { mutableStateOf(false) }
     SectionCard("Mode pinjam HP", "Vault sementara dengan pemulihan otomatis", collapsible = true, startOpen = false) {
-        Text("Durasi", modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp))
+        Text("Durasi", modifier = Modifier.padding(vertical = 4.dp))
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(30, 60, 120, 240, 480).forEach { value ->
                 FilterChip(selected = minutes == value, onClick = { minutes = value },

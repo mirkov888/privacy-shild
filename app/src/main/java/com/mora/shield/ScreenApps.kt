@@ -7,10 +7,9 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,10 +19,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -74,21 +73,18 @@ fun AppsScreen() {
             FilterChip(selected = only == "new", onClick = { only = if (only == "new") "" else "new" }, label = { Text("Baru") })
         }
         if (!Store.installed) {
-            EmptyHint("Hubungkan modul terlebih dulu (lihat tab Beranda).")
+            Column(Modifier.padding(horizontal = 16.dp)) { EmptyHint("Hubungkan modul terlebih dulu (lihat tab Beranda).") }
         } else if (list.isEmpty()) {
-            EmptyHint("Tidak ada aplikasi yang cocok.")
+            Column(Modifier.padding(horizontal = 16.dp)) { EmptyHint("Tidak ada aplikasi yang cocok.") }
         } else {
             LazyColumn(
                 Modifier.weight(1f),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 items(list, key = { it.pkg }) { a ->
-                    Card(
-                        Modifier.fillMaxWidth().clickableRow { detail = a },
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
-                    ) {
-                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    MoraCard(onClick = { detail = a }) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             if (a.icon != null) {
                                 Image(a.icon, null, Modifier.size(42.dp).clip(RoundedCornerShape(10.dp)))
                             } else {

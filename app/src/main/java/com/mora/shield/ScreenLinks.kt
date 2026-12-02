@@ -42,9 +42,9 @@ fun LinkCard() {
     SectionCard("Tautan: bersihkan dan alihkan", "Buang pelacak dari link dan buka lewat frontend privat. Semua lokal, tanpa internet.", collapsible = true, startOpen = false) {
         OutlinedTextField(
             value = input, onValueChange = { input = it }, label = { Text("Tempel tautan") }, minLines = 2, maxLines = 4,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp)
+            modifier = Modifier.fillMaxWidth()
         )
-        Row(Modifier.padding(horizontal = 18.dp, vertical = 6.dp)) {
+        Row(Modifier.padding(vertical = 6.dp)) {
             TextButton(onClick = {
                 val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 val clip = cm.primaryClip
@@ -63,20 +63,19 @@ fun LinkCard() {
                 if (r.removed.isEmpty() && !r.unwrapped) "Tidak ada pelacak yang ditemukan."
                 else "Dibuang ${r.removed.size} parameter" + (if (r.unwrapped) ", pengalihan dibongkar" else "") +
                     (if (r.removed.isNotEmpty()) ": " + r.removed.distinct().joinToString(", ") else ""),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 18.dp)
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             androidx.compose.foundation.text.selection.SelectionContainer {
-                Text(r.url, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp))
+                Text(r.url, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 6.dp))
             }
             val p = priv
             if (p != null && p != r.url) {
-                Text("Versi privat:", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 18.dp))
+                Text("Versi privat:", style = MaterialTheme.typography.labelMedium)
                 androidx.compose.foundation.text.selection.SelectionContainer {
-                    Text(p, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp))
+                    Text(p, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(vertical = 4.dp))
                 }
             }
-            Row(Modifier.padding(horizontal = 18.dp)) {
+            Row {
                 TextButton(onClick = { copyText(ctx, priv ?: r.url); Store.message = "Disalin" }) { Text("Salin") }
                 TextButton(onClick = {
                     val i = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, priv ?: r.url) }
@@ -96,7 +95,7 @@ fun LinkCard() {
         Text(
             "Pengalihan otomatis saat mengetuk link di aplikasi lain butuh izin sekali: Pengaturan sistem > Aplikasi > Mora Shield > Buka secara default > tambahkan tautan. Menu Bagikan > \"Mora Shield\" selalu bisa dipakai tanpa itu.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp)
+            modifier = Modifier.padding(vertical = 6.dp)
         )
         ActionRow("Pengaturan buka tautan", null, "Buka") {
             try {
@@ -120,7 +119,7 @@ fun PrefChoice(title: String, key: String, options: List<Pair<String, String>>, 
     var cur by remember { mutableStateOf(prefs.getString(key, default) ?: default) }
     var open by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().clickableRow { open = true }.padding(horizontal = 18.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().clickableRow { open = true }.padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         RowText(title, null, Modifier.weight(1f))
@@ -160,7 +159,7 @@ fun PrefHost(title: String, key: String, hint: String, onChange: () -> Unit) {
     var text by remember { mutableStateOf(cur) }
     var err by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().clickableRow { text = cur; err = false; open = true }.padding(horizontal = 18.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().clickableRow { text = cur; err = false; open = true }.padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         RowText(title, null, Modifier.weight(1f))
