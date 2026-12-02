@@ -37,7 +37,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -50,7 +50,7 @@ private data class TerminalEntry(val command: String, val output: String, val ex
 @Composable
 fun TerminalCard() {
     val scope = rememberCoroutineScope()
-    val clipboard = LocalClipboard.current
+    val clipboard = LocalClipboardManager.current
     var command by remember { mutableStateOf("") }
     var rootMode by remember { mutableStateOf(false) }
     var running by remember { mutableStateOf(false) }
@@ -173,7 +173,7 @@ fun TerminalCard() {
         }
         Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalArrangement = Arrangement.End) {
             FilledTonalButton(
-                onClick = { scope.launch { clipboard.getClipEntry()?.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()?.let { command += it } } },
+                onClick = { scope.launch { clipboard.getText()?.text?.let { command += it } } },
                 shape = RoundedCornerShape(20.dp),
                 modifier = Modifier.heightIn(min = 62.dp)
             ) {

@@ -2,7 +2,6 @@ package com.mora.shield
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import android.content.ClipData
 import android.webkit.WebChromeClient
 import android.webkit.PermissionRequest
 import android.webkit.WebResourceRequest
@@ -25,8 +24,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.ClipEntry
-import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -51,7 +50,7 @@ fun IdentityWebViewPreview(
     sessionSeed: String
 ) {
     val context = LocalContext.current
-    val clipboard = LocalClipboard.current
+    val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     val diagnostics = remember(context) { IdentityDiagnosticsStore(context) }
     var previewWebView by remember(profile.id, protection, sessionSeed) { mutableStateOf<WebView?>(null) }
@@ -127,7 +126,7 @@ fun IdentityWebViewPreview(
                     } else {
                         changes.joinToString("\n")
                     }
-                    scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, report))) }
+                    scope.launch { clipboard.setText(AnnotatedString(report)) }
                 }
             },
             modifier = Modifier.weight(1f)
@@ -136,7 +135,7 @@ fun IdentityWebViewPreview(
     OutlinedButton(
         onClick = {
             captureReport { report ->
-                scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, report))) }
+                scope.launch { clipboard.setText(AnnotatedString(report)) }
                 diagnosticMessage = "Laporan JSON terbaru disalin ke clipboard."
             }
         },
@@ -155,7 +154,7 @@ fun IdentityWebViewPreview(
         onClick = {
             captureReport { report ->
                 val summary = IdentityDiagnostics.leakageSummary(report)
-                scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, summary))) }
+                scope.launch { clipboard.setText(AnnotatedString(summary)) }
                 diagnosticMessage = "Laporan permukaan identitas disalin. Periksa catatan WebRTC dan keterbatasan jaringan."
             }
         },
