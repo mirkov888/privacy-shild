@@ -18,9 +18,8 @@ fun PerAppIdentityScreen() {
     val context = LocalContext.current
     val pm = context.packageManager
     val apps = remember {
-        @Suppress("DEPRECATION")
-        pm.getInstalledApplications(PackageManager.GET_META_DATA)
-            .filter { it.packageName != context.packageName && PerAppPrivacyManager.isSafePackage(it.packageName) && it.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM == 0 }
+        installedUserApps(context, PackageManager.GET_META_DATA)
+            .filter { it.packageName != context.packageName && PerAppPrivacyManager.isSafePackage(it.packageName) }
             .sortedBy { pm.getApplicationLabel(it).toString().lowercase() }
     }
     var selected by remember { mutableStateOf<String?>(null) }
@@ -28,7 +27,7 @@ fun PerAppIdentityScreen() {
     var query by remember { mutableStateOf("") }
     val filtered = apps.filter { pm.getApplicationLabel(it).toString().contains(query, true) || it.packageName.contains(query, true) }
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        PageIntro("Per-App Device Identity", "Pilih aplikasi secara eksplisit. Hanya label perangkat publik yang didukung yang diterapkan ke proses target melalui LSPosed; identitas keamanan dan hardware tidak disentuh.")
+        PageIntro("Identitas Perangkat per Aplikasi", "Pilih aplikasi secara eksplisit. Hanya label perangkat publik yang didukung yang diterapkan ke proses target melalui LSPosed; identitas keamanan dan hardware tidak disentuh.")
         OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("Cari aplikasi") }, singleLine = true)
         if (selected == null) {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {

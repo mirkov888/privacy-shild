@@ -50,7 +50,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 // ---------------------------------------------------------------- Kartu & judul
 
@@ -301,7 +300,7 @@ fun ScoreRing(score: Int, modifier: Modifier = Modifier) {
             drawArc(col, 135f, 270f * anim, false, Offset(inset, inset), sz, style = Stroke(sw, cap = StrokeCap.Round))
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("$score", fontSize = 34.sp, fontWeight = FontWeight.Bold)
+            Text("$score", style = MaterialTheme.typography.headlineLarge)
             Text("skor", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

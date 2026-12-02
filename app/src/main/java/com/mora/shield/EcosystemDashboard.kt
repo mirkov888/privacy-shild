@@ -16,11 +16,11 @@ import androidx.compose.ui.text.style.TextAlign
 @Composable
 fun EcosystemDashboard() {
     val connected = Store.rootOk == true && Store.installed
-    SectionCard("Dashboard ekosistem", "Status komponen utama Mora Shield") {
+    SectionCard("Ringkasan ekosistem", "Status komponen utama Mora Shield") {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatTile(label = "Mora Core", value = if (connected) "Aktif" else "Offline", modifier = Modifier.weight(1f))
-            StatTile(label = "Aplikasi", value = "${Store.apps.size}", modifier = Modifier.weight(1f))
-            StatTile(label = "Kejadian", value = "${Store.events.size}", modifier = Modifier.weight(1f))
+            StatTile(label = "Mora Core", value = if (connected) "Aktif" else "Tidak terhubung", modifier = Modifier.weight(1f), flat = true)
+            StatTile(label = "Aplikasi", value = "${Store.apps.size}", modifier = Modifier.weight(1f), flat = true)
+            StatTile(label = "Kejadian", value = "${Store.events.size}", modifier = Modifier.weight(1f), flat = true)
         }
         Column(Modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             EcosystemStatus("Akses root", when (Store.rootOk) { true -> "Diizinkan"; false -> "Belum diizinkan"; null -> "Memeriksa" })

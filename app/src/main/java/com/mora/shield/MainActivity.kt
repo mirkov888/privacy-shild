@@ -170,9 +170,9 @@ fun MoraApp() {
         8 -> "Terminal"
         11 -> "Integrasi Modul v3.8"
         12 -> "Kontrol aplikasi"
-        13 -> "Per-App Location Control"
-        14 -> "Per-App Device Identity"
-        15 -> "Per-App Permission & Sensor Control"
+        13 -> "Lokasi per Aplikasi"
+        14 -> "Identitas Perangkat per Aplikasi"
+        15 -> "Kontrol Izin & Sensor per Aplikasi"
         16 -> "Mora Identity Studio"
         17 -> "Jaringan & WiFi"
         9 -> "Keamanan & Privasi"
@@ -188,18 +188,21 @@ fun MoraApp() {
         topBar = {
             TopAppBar(
 
+                // Pada sub-layar (>= 4) judul dikosongkan agar PageIntro menjadi satu-satunya judul.
                 title = {
-                    Column {
-                        Text(
-                            text = "Mora Shield",
-                            fontWeight = FontWeight.Bold
-                        )
+                    if (selectedTab < 4) {
+                        Column {
+                            Text(
+                                text = "Mora Shield",
+                                fontWeight = FontWeight.Bold
+                            )
 
-                        Text(
-                            text = pageTitle,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                            Text(
+                                text = pageTitle,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 },
 

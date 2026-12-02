@@ -37,11 +37,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -51,7 +50,7 @@ private data class TerminalEntry(val command: String, val output: String, val ex
 @Composable
 fun TerminalCard() {
     val scope = rememberCoroutineScope()
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
     var command by remember { mutableStateOf("") }
     var rootMode by remember { mutableStateOf(false) }
     var running by remember { mutableStateOf(false) }
@@ -61,7 +60,7 @@ fun TerminalCard() {
     val ink = MaterialTheme.colorScheme.onPrimaryContainer
 
     Column(
-        modifier = Modifier.fillMaxSize().imePadding().padding(horizontal = 22.dp),
+        modifier = Modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
         Spacer(Modifier.heightIn(min = 12.dp))
@@ -86,10 +85,10 @@ fun TerminalCard() {
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Mora Shell", fontSize = 32.sp, fontWeight = FontWeight.Light)
+            Text("Terminal Mora", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.SemiBold)
             Surface(shape = RoundedCornerShape(28.dp), color = if (rootMode) MaterialTheme.colorScheme.primary else tint,
                 modifier = Modifier.clickable { rootMode = !rootMode }) {
-                Text(if (rootMode) "Root ON" else "Root", modifier = Modifier.padding(horizontal = 25.dp, vertical = 15.dp),
+                Text(if (rootMode) "Root aktif" else "Root", modifier = Modifier.padding(horizontal = 25.dp, vertical = 15.dp),
                     color = if (rootMode) MaterialTheme.colorScheme.onPrimary else ink,
                     fontWeight = FontWeight.SemiBold)
             }
@@ -98,9 +97,9 @@ fun TerminalCard() {
             horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             OutlinedTextField(
                 value = command, onValueChange = { command = it.take(2000) },
-                modifier = Modifier.weight(1f), placeholder = { Text("Input Shell Command") },
+                modifier = Modifier.weight(1f), placeholder = { Text("Masukkan perintah shell") },
                 singleLine = false, minLines = 1, maxLines = 3,
-                shape = RoundedCornerShape(5.dp)
+                shape = RoundedCornerShape(12.dp)
             )
             Surface(
                 modifier = Modifier.size(66.dp).clickable(enabled = !running && command.isNotBlank()) {
@@ -142,7 +141,7 @@ fun TerminalCard() {
                             TextButton(onClick = { command = item; panel = "" }) { Text(item, fontFamily = FontFamily.Monospace) }
                         }
                         "device" -> TextButton(onClick = { command = "getprop ro.product.model; getprop ro.build.version.release"; panel = "" }) { Text("Isi perintah info perangkat") }
-                        "settings" -> Text("Root hanya digunakan jika tombol Root ON aktif. Perintah dijalankan secara lokal.")
+                        "settings" -> Text("Root hanya digunakan jika tombol Root aktif menyala. Perintah dijalankan secara lokal.")
                         "search" -> Text("Gunakan riwayat output di bawah untuk mencari dan menyalin teks.")
                         "history" -> TextButton(onClick = { history.clear() }, enabled = history.isNotEmpty()) {
                             Icon(Icons.Default.Delete, contentDescription = null)
@@ -155,12 +154,12 @@ fun TerminalCard() {
         Column(modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             history.forEach { entry ->
-                Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                     shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text((if (entry.root) "# " else "$ ") + entry.command,
                             fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold)
-                        Text("Exit: ${entry.exitCode ?: "timeout/error"}",
+                        Text("Kode keluar: ${entry.exitCode ?: "timeout/error"}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                         androidx.compose.foundation.text.selection.SelectionContainer {
@@ -174,13 +173,13 @@ fun TerminalCard() {
         }
         Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalArrangement = Arrangement.End) {
             FilledTonalButton(
-                onClick = { clipboard.getText()?.text?.let { command += it } },
+                onClick = { scope.launch { clipboard.getClipEntry()?.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()?.let { command += it } } },
                 shape = RoundedCornerShape(20.dp),
                 modifier = Modifier.heightIn(min = 62.dp)
             ) {
                 Icon(Icons.Default.Search, null)
                 Spacer(Modifier.width(12.dp))
-                Text("Paste")
+                Text("Tempel")
             }
         }
     }

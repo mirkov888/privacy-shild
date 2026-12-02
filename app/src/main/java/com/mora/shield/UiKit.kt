@@ -7,17 +7,22 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -89,9 +94,27 @@ fun InfoList(rows: List<Pair<String, String>>) {
     }
 }
 
-/** Kotak statistik kecil: nilai besar di atas, label di bawah. */
+/** Kotak statistik kecil: nilai besar di atas, label di bawah.
+ *  Bila [flat] true, dirender tanpa kartu agar tidak ada kartu-di-dalam-kartu. */
 @Composable
-fun StatTile(label: String, value: String, modifier: Modifier = Modifier, valueColor: Color? = null) {
+fun StatTile(label: String, value: String, modifier: Modifier = Modifier, valueColor: Color? = null, flat: Boolean = false) {
+    if (flat) {
+        Column(
+            modifier.fillMaxWidth().padding(vertical = 12.dp, horizontal = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                value,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                color = valueColor ?: Color.Unspecified
+            )
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        return
+    }
     Card(
         modifier = modifier,
         shape = RoundedCornerShape(16.dp),
@@ -127,21 +150,21 @@ fun StatusChip(text: String, container: Color = MaterialTheme.colorScheme.primar
     }
 }
 
-/** Baris daftar yang bisa diklik: simbol, judul, subjudul, chevron. */
+/** Baris daftar yang bisa diklik: ikon, judul, subjudul, chevron. */
 @Composable
-fun NavRow(symbol: String, title: String, subtitle: String, onClick: () -> Unit) {
+fun NavRow(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
     MoraCard(onClick = onClick) {
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Text(symbol, style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
             }
-            Text("›", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(Icons.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

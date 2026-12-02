@@ -41,7 +41,7 @@ fun GuestModeCard() {
             GuestModeScheduler.cancel(context)
             thread {
                 val r = Ps.run("vault off")
-                Store.message = if (r.ok) "Mode pinjam diakhiri; vault dipulihkan." else "Gagal memulihkan vault: ${r.out.take(100)}"
+                Store.message = if (r.ok) "Mode pinjam diakhiri; vault dipulihkan." else "Gagal memulihkan vault: ${humanizeError(r.out)}"
                 Store.refresh(context)
             }
         }
@@ -59,7 +59,7 @@ fun GuestModeCard() {
                 Ps.run("lockdown")
                 Store.message = "Mode pinjam aktif selama ${if (minutes < 60) "$minutes menit" else "${minutes / 60} jam"}."
             } else {
-                Store.message = "Gagal mengaktifkan vault: ${r.out.take(120)}"
+                Store.message = "Gagal mengaktifkan vault: ${humanizeError(r.out)}"
             }
             Store.refresh(context)
         }

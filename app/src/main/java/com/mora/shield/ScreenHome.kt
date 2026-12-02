@@ -162,7 +162,7 @@ fun Hero(score: Int) {
         }
         Box(
             Modifier.fillMaxWidth().height(210.dp).background(
-                Brush.verticalGradient(listOf(Color.Transparent, bg.copy(alpha = 0.55f), bg))
+                Brush.verticalGradient(listOf(Color.Transparent, bg.copy(alpha = 0.75f), bg))
             )
         )
         Row(
@@ -170,7 +170,7 @@ fun Hero(score: Int) {
             verticalAlignment = Alignment.Bottom
         ) {
             Column(Modifier.weight(1f)) {
-                Text("MORA SHIELD", fontWeight = FontWeight.Black, fontSize = 26.sp, letterSpacing = 3.sp, color = MaterialTheme.colorScheme.onBackground)
+                Text("MORA SHIELD", style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp), color = MaterialTheme.colorScheme.onBackground)
                 Text(
                     when {
                         Store.rootOk != true || !Store.installed -> "Belum terhubung ke modul"

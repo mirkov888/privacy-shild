@@ -1,5 +1,10 @@
 package com.mora.shield
 
+import android.content.Context
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.util.Base64
+
 /** Jembatan ke mesin modul Mora Privacy Shield (ps.sh). */
 object Ps {
     const val MOD = "/data/adb/modules/privacy_shield"
@@ -36,6 +41,28 @@ object Ps {
         if (!r.ok) return r
         Root.sh("sh $MOD/bin/ps.sh apply")
         return r
+    }
+
+    /**
+     * Memulihkan konfigurasi dari teks cadangan (format key=value per baris).
+     * [parseSummary] true: baris RESTORE| diterjemahkan jadi kalimat; false: baris mentah ditampilkan.
+     */
+    fun restoreConfig(ctx: Context, text: String, title: String, invalidMessage: String, parseSummary: Boolean, failTake: Int) {
+        val okLine = Regex("^(#.*|[A-Za-z0-9_]+=[A-Za-z0-9._,:/-]*)?$")
+        if (!text.lines().all { okLine.matches(it.trimEnd('\r')) }) { Store.message = invalidMessage; return }
+        val b64 = Base64.encodeToString(text.replace("\r", "").toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+        val r = Root.sh("mkdir -p $DATA && printf '%s' '$b64' | base64 -d > $DATA/restore.in && sh $MOD/bin/ps.sh restore")
+        Store.showText(title, if (r.ok) {
+            val line = r.out.lines().firstOrNull { it.startsWith("RESTORE|") }
+            when {
+                line == null -> r.out
+                parseSummary -> {
+                    val p = line.split("|"); "${p.getOrNull(1)} pengaturan dipulihkan, ${p.getOrNull(2)} gagal, ${p.getOrNull(3)} dilewati (PIN, persetujuan hapus data, perlindungan terkunci, dan mode uji tidak ikut dipulihkan)."
+                }
+                else -> line
+            }
+        } else "Gagal: " + r.out.take(failTake))
+        Store.refresh(ctx)
     }
 
     /** Versi modul sebagai angka mayor, mis. "v3.0.0" -> 3. Mengembalikan 0 bila tidak terbaca. */
@@ -101,4 +128,20 @@ object Ps {
         }
         return if (m.containsKey("rev")) m else status()
     }
+}
+
+/**
+ * Daftar aplikasi terpasang lewat API modern (ApplicationInfoFlags untuk API 33+,
+ * fallback lama untuk di bawahnya). Secara bawaan hanya aplikasi pengguna;
+ * [includeSystem] true untuk menyertakan aplikasi sistem juga.
+ */
+@Suppress("DEPRECATION")
+fun installedUserApps(ctx: Context, flags: Int = 0, includeSystem: Boolean = false): List<ApplicationInfo> {
+    val pm = ctx.packageManager
+    val all = if (android.os.Build.VERSION.SDK_INT >= 33) {
+        pm.getInstalledApplications(PackageManager.ApplicationInfoFlags.of(flags.toLong()))
+    } else {
+        pm.getInstalledApplications(flags)
+    }
+    return if (includeSystem) all else all.filter { it.flags and ApplicationInfo.FLAG_SYSTEM == 0 }
 }

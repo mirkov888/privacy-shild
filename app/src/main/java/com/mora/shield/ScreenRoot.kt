@@ -67,7 +67,7 @@ fun RootCard() {
         ActionRow("Periksa", "Hanya membaca. Tidak mengubah atau menyembunyikan apa pun", "Periksa") {
             thread {
                 val r = Ps.run("rootcheck")
-                if (!r.ok) { Store.message = "Gagal: " + r.out.take(100); return@thread }
+                if (!r.ok) { Store.message = "Gagal: " + humanizeError(r.out); return@thread }
                 val pr = parseFacts(r.out)
                 facts = pr.first
                 mods = pr.second

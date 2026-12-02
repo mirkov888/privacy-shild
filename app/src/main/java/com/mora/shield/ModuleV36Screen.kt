@@ -110,7 +110,7 @@ fun ModuleV36Screen() {
             OutlinedTextField(limit,{limit=it.filter(Char::isDigit).take(4)},label={Text("Jumlah baris (maks. 2000)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true)
             Button(enabled=ok&&!busy,onClick={val n=(limit.toIntOrNull()?:200).coerceIn(1,2000);runCmd("traffic $n"){raw->traffic=raw.lineSequence().mapNotNull{l->val p=l.split("|",limit=4);if(p.size==4&&p[0]=="D")ModTraffic(p[1],p[2],p[3].toLongOrNull()?:0)else null}.toList()}}){Text("Muat trafik")}
             traffic.take(100).forEach{Text("${it.day} · ${it.pkg} · ${moduleFormatBytes(it.bytes)}",style=MaterialTheme.typography.bodySmall)}
-            Text("TRAFSPIKE tampil sebagai kejadian di Monitor > Timeline.",style=MaterialTheme.typography.bodySmall)
+            Text("TRAFSPIKE tampil sebagai kejadian di Monitor > Linimasa.",style=MaterialTheme.typography.bodySmall)
         } }
         item { MoraCard {
             SectionHeader("Brankas aplikasi")
@@ -126,10 +126,10 @@ fun ModuleV36Screen() {
         item { MoraCard {
             SectionHeader("Profil situasi")
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                Button(enabled=ok&&!busy,onClick={runCmd("sprofile border")}){Text("Border")}
-                OutlinedButton(enabled=ok&&!busy,onClick={runCmd("sprofile home")}){Text("Home")}
+                Button(enabled=ok&&!busy,onClick={runCmd("sprofile border")}){Text("Perbatasan")}
+                OutlinedButton(enabled=ok&&!busy,onClick={runCmd("sprofile home")}){Text("Rumah")}
             }
-            Text("Border mengaktifkan pengawas jaringan dan brankas bila daftar paket terisi. Home membuka brankas aktif.",style=MaterialTheme.typography.bodySmall)
+            Text("Perbatasan mengaktifkan pengawas jaringan dan brankas bila daftar paket terisi. Rumah membuka brankas aktif.",style=MaterialTheme.typography.bodySmall)
         } }
         item { MoraCard {
             SectionHeader("Hapus riwayat modul")

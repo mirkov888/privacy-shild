@@ -1,6 +1,7 @@
 @file:OptIn(ExperimentalMaterial3Api::class)
 package com.mora.shield
 
+import android.content.ClipData
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -31,9 +32,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -53,7 +54,8 @@ import com.mora.shield.IdentityPrivacyAuditCard
 @Composable
 fun IdentityStudioScreen() {
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
     val engine = remember(context) { IdentityEngine(context) }
     val protectionStore = remember(context) { IdentityProtectionStore(context) }
     var platform by remember { mutableStateOf(IdentityPlatform.ANDROID) }
@@ -101,11 +103,6 @@ fun IdentityStudioScreen() {
                     modifier = Modifier.padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        "MORA SHIELD  /  IDENTITY STUDIO",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
                     Text(
                         "Identity Studio",
                         style = MaterialTheme.typography.headlineSmall,
@@ -182,10 +179,10 @@ fun IdentityStudioScreen() {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionHeader("Platform profil browser")
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    IdentityPlatform.values().take(3).forEach { p -> FilterChip(selected = platform == p, onClick = { platform = p }, label = { Text(p.label) }) }
+                    IdentityPlatform.entries.take(3).forEach { p -> FilterChip(selected = platform == p, onClick = { platform = p }, label = { Text(p.label) }) }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    IdentityPlatform.values().drop(3).forEach { p -> FilterChip(selected = platform == p, onClick = { platform = p }, label = { Text(p.label) }) }
+                    IdentityPlatform.entries.drop(3).forEach { p -> FilterChip(selected = platform == p, onClick = { platform = p }, label = { Text(p.label) }) }
                 }
             }
         }
@@ -228,12 +225,12 @@ fun IdentityStudioScreen() {
             MoraCard(modifier = Modifier.animateContentSize()) {
                 SectionHeader("Profil terpilih")
                 if (selected == null) {
-                    Text("Belum ada profil dipilih.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    EmptyHint("Belum ada profil dipilih.")
                 } else {
                     Text("${selected!!.manufacturer} ${selected!!.model} • ${selected!!.browser}")
                     Text(selected!!.purpose, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    OutlinedButton(onClick = { clipboard.setText(AnnotatedString(selected!!.userAgent)) }, Modifier.fillMaxWidth()) { Text("Salin User-Agent") }
-                    OutlinedButton(onClick = { showWebPreview = !showWebPreview }, Modifier.fillMaxWidth()) { Text(if (showWebPreview) "Sembunyikan WebView Preview" else "Tes di WebView Mora") }
+                    OutlinedButton(onClick = { scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, selected!!.userAgent))) } }, Modifier.fillMaxWidth()) { Text("Salin User-Agent") }
+                    OutlinedButton(onClick = { showWebPreview = !showWebPreview }, Modifier.fillMaxWidth()) { Text(if (showWebPreview) "Sembunyikan pratinjau WebView" else "Tes di WebView Mora") }
                     if (showWebPreview) {
                         val previewSeed = if (protection.randomizePerSession) sessionSeed else "profile-${selected!!.id}"
                         IdentityWebViewPreview(selected!!, protection, previewSeed)
@@ -256,7 +253,7 @@ fun IdentityStudioScreen() {
                             sessionSeed = FingerprintProtectionEngine.newSessionSeed()
                             Store.message = "Profil acak dipilih: ${p.model}"
                         }
-                    }, Modifier.weight(1f)) { Text("Randomize") }
+                    }, Modifier.weight(1f)) { Text("Acak") }
                     OutlinedButton(onClick = {
                         engine.clearSelection()
                         selected = null
@@ -288,11 +285,14 @@ fun IdentityStudioScreen() {
                     }
                 }, modifier = Modifier.fillMaxWidth()) { Text("Simpan profil kustom") }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { clipboard.setText(AnnotatedString(engine.exportCustomProfilesJson())); Store.message = "JSON profil kustom disalin" }, modifier = Modifier.weight(1f)) { Text("Ekspor JSON") }
+                    OutlinedButton(onClick = { scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, engine.exportCustomProfilesJson()))) }; Store.message = "JSON profil kustom disalin" }, modifier = Modifier.weight(1f)) { Text("Ekspor JSON") }
                     OutlinedButton(onClick = {
-                        val added = engine.importCustomProfilesJson(clipboard.getText()?.text.orEmpty())
-                        refreshKey++
-                        Store.message = if (added > 0) "$added profil berhasil diimpor" else "Tidak ada profil valid di clipboard"
+                        scope.launch {
+                            val text = clipboard.getClipEntry()?.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString().orEmpty()
+                            val added = engine.importCustomProfilesJson(text)
+                            refreshKey++
+                            Store.message = if (added > 0) "$added profil berhasil diimpor" else "Tidak ada profil valid di clipboard"
+                        }
                     }, modifier = Modifier.weight(1f)) { Text("Impor clipboard") }
                 }
                 Text("Profil kustom tersimpan: ${customProfiles.size}. Favorit ditandai ★ dan diurutkan lebih dulu.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -384,21 +384,22 @@ private fun IdentityAndroidIntegrationCard() {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-        } ?: Text("Belum dipindai.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } ?: EmptyHint("Belum dipindai.")
     }
 }
 
 @Composable
 private fun IdentityRecoveryCard(onRestored: () -> Unit) {
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
     val recovery = remember(context) { IdentityProfileRecoveryManager(context) }
     var confirmRestore by remember { mutableStateOf(false) }
     var confirmRollback by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
 
     MoraCard {
-        SectionHeader("Backup, Validation & Rollback")
+        SectionHeader("Cadangan, Validasi & Pemulihan")
         Text(
             "Backup mencakup profil browser kustom/favorit, profil aktif, pengaturan proteksi, dan label kompatibilitas per-app. Data keamanan perangkat tidak diekspor.",
             style = MaterialTheme.typography.bodySmall,
@@ -407,16 +408,18 @@ private fun IdentityRecoveryCard(onRestored: () -> Unit) {
         Button(
             onClick = {
                 val json = recovery.exportBackupJson()
-                clipboard.setText(AnnotatedString(json))
+                scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, json))) }
                 status = "Backup lengkap disalin ke clipboard"
             },
             modifier = Modifier.fillMaxWidth()
         ) { Text("Ekspor backup JSON") }
         OutlinedButton(
             onClick = {
-                val raw = clipboard.getText()?.text.orEmpty()
-                val validation = IdentityProfileRecoveryManager.validateBackupJson(raw)
-                if (validation == null) confirmRestore = true else status = validation
+                scope.launch {
+                    val raw = clipboard.getClipEntry()?.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString().orEmpty()
+                    val validation = IdentityProfileRecoveryManager.validateBackupJson(raw)
+                    if (validation == null) confirmRestore = true else status = validation
+                }
             },
             modifier = Modifier.fillMaxWidth()
         ) { Text("Validasi & impor dari clipboard") }
@@ -443,9 +446,12 @@ private fun IdentityRecoveryCard(onRestored: () -> Unit) {
             confirmButton = {
                 TextButton(onClick = {
                     confirmRestore = false
-                    val result = recovery.restoreBackupJson(clipboard.getText()?.text.orEmpty())
-                    status = result.message + if (result.success) " · ${result.restoredAppProfiles} profil per-app" else ""
-                    if (result.success) onRestored()
+                    scope.launch {
+                        val text = clipboard.getClipEntry()?.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString().orEmpty()
+                        val result = recovery.restoreBackupJson(text)
+                        status = result.message + if (result.success) " · ${result.restoredAppProfiles} profil per-app" else ""
+                        if (result.success) onRestored()
+                    }
                 }) { Text("Pulihkan") }
             },
             dismissButton = { TextButton(onClick = { confirmRestore = false }) { Text("Batal") } }

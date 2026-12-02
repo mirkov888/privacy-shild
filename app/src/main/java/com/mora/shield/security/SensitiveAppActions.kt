@@ -15,7 +15,7 @@ object SensitiveAppActions {
         !packageName.startsWith("android.")
 
     fun previewDisable(packageName: String): String? =
-        if (canToggle(packageName)) "pm disable-user --user 0 ${quote(packageName)}" else null
+        if (canToggle(packageName)) "pm disable-user --user 0 ${Root.quote(packageName)}" else null
 
     fun disable(packageName: String): Root.Result {
         val command = previewDisable(packageName) ?: return Root.Result(2, "Paket sistem penting tidak boleh dinonaktifkan")
@@ -24,8 +24,6 @@ object SensitiveAppActions {
 
     fun enable(packageName: String): Root.Result {
         if (!canToggle(packageName)) return Root.Result(2, "Paket sistem penting tidak boleh diubah")
-        return Root.sh("pm enable ${quote(packageName)}")
+        return Root.sh("pm enable ${Root.quote(packageName)}")
     }
-
-    private fun quote(value: String) = "'" + value.replace("'", "'\\''") + "'"
 }

@@ -1,7 +1,6 @@
 package com.mora.shield
 
 import android.content.Context
-import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.horizontalScroll
@@ -64,8 +63,7 @@ object AppControlManager {
 
     fun list(context: Context): List<ManagedApp> {
         val pm = context.packageManager
-        val installed = pm.getInstalledApplications(PackageManager.MATCH_DISABLED_COMPONENTS)
-            .filter { it.flags and ApplicationInfo.FLAG_SYSTEM == 0 }
+        val installed = installedUserApps(context, PackageManager.MATCH_DISABLED_COMPONENTS)
             .filter { isSafeThirdPartyPackage(it.packageName) }
         val disabled = parsePackages(Root.sh("pm list packages -3 -d --user 0 2>/dev/null").out)
         val hidden = hiddenPackages(context)
@@ -175,7 +173,7 @@ fun AppControlScreen() {
                 FilterChip(selected = filter == "enabled", onClick = { filter = "enabled" }, label = { Text("Aktif") })
                 FilterChip(selected = filter == "disabled", onClick = { filter = "disabled" }, label = { Text("Dibekukan") })
                 FilterChip(selected = filter == "hidden", onClick = { filter = "hidden" }, label = { Text("Disembunyikan") })
-                TextButton(onClick = { reload() }) { Text("Refresh") }
+                TextButton(onClick = { reload() }) { Text("Muat ulang") }
             }
             Text("${visible.size} aplikasi · ${apps.count { it.disabled }} dibekukan · ${apps.count { it.hidden }} disembunyikan", style = MaterialTheme.typography.labelMedium)
             if (loading) {

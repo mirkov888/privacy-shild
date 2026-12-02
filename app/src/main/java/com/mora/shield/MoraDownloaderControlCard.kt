@@ -89,7 +89,7 @@ fun MoraDownloaderControlCard() {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.weight(1f)) {
                     Text("Monitoring aktivitas", style = MaterialTheme.typography.bodyMedium)
-                    Text("Izinkan event download masuk ke timeline Shield", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Izinkan kejadian unduhan masuk ke linimasa Shield", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Switch(
                     checked = currentPolicy.monitoringEnabled,
@@ -126,7 +126,7 @@ fun MoraDownloaderControlCard() {
                     Text(command, style = MaterialTheme.typography.bodySmall)
                 }
             }
-            Text("Start dan cancel selalu memerlukan persetujuan per tindakan. Pause/resume/status mengikuti capability yang kamu izinkan.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Mulai dan batalkan selalu memerlukan persetujuan per tindakan. Jeda/lanjut/status mengikuti kemampuan yang kamu izinkan.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it.take(240) },
@@ -174,7 +174,7 @@ fun MoraDownloaderControlCard() {
         val isStart = commandToConfirm == "download.start"
         AlertDialog(
             onDismissRequest = { pendingCommand = null },
-            title = { Text(if (isStart) "Mulai download dari MoraDownloader?" else "Batalkan download?") },
+            title = { Text(if (isStart) "Mulai unduhan dari MoraDownloader?" else "Batalkan unduhan?") },
             text = { Text(if (isStart) "Downloader akan memakai channel dan konfigurasi yang sudah tersimpan. Filter pencarian yang diisi akan diteruskan ke Downloader." else "Pembatalan bersifat kooperatif. Transfer file yang sedang berlangsung dapat menyelesaikan file aktif terlebih dahulu.") },
             confirmButton = {
                 TextButton(onClick = {

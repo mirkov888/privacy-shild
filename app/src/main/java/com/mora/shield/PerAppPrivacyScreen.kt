@@ -103,7 +103,7 @@ fun PerAppPrivacyScreen() {
     val current = selected
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         PageIntro(
-            "Per-App Permission & Sensor Control",
+            "Kontrol Izin & Sensor per Aplikasi",
             "Izin sensitif, metadata sensor, clipboard, aktivitas latar belakang, dan firewall per aplikasi."
         )
         if (rootAvailable == false) {
@@ -290,7 +290,7 @@ fun PerAppPrivacyScreen() {
                     }
                 }
 
-                SectionCard("Emergency Restore") {
+                SectionCard("Pemulihan darurat") {
                     Text("Kembalikan izin, AppOps clipboard/background, dan mode firewall ke nilai sebelum perubahan Phase 15 terakhir yang tersimpan.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Button(enabled = !busy, onClick = {
                         pending = Phase15Pending(
@@ -300,7 +300,7 @@ fun PerAppPrivacyScreen() {
                         ) {
                             PerAppPrivacyManager.restore(context.applicationContext, current.packageName, Store.cfg)
                         }
-                    }, modifier = Modifier.fillMaxWidth()) { Text("Emergency Restore") }
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Pemulihan darurat") }
                 }
 
                 if (status.isNotEmpty()) {

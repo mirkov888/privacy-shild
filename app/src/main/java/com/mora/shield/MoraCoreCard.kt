@@ -66,7 +66,7 @@ fun MoraCoreCard() {
             thread {
                 val events = runCatching { kotlinx.coroutines.runBlocking { MoraCore.recentEvents(100) } }.getOrDefault(emptyList())
                 val body = formatCoreEvents(events)
-                Handler(Looper.getMainLooper()).post { Store.showText("Mora Core · Activity Timeline", body) }
+                Handler(Looper.getMainLooper()).post { Store.showText("Mora Core · Linimasa Aktivitas", body) }
             }
         }
         Text(

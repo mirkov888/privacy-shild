@@ -144,7 +144,7 @@ fun UltimateCard(ctx: android.content.Context) {
         Confirm("Jalankan?", "Perintah: $cmd. Hasil bergantung dukungan ROM; verifikasi di Pengaturan > Privasi.", "Jalankan", { confirm = "" }) {
             thread {
                 val r = Ps.ultimate(cmd)
-                Store.message = r.out.take(160).ifBlank { if (r.ok) "Selesai" else "Gagal" }
+                Store.message = if (r.ok) r.out.take(160).ifBlank { "Selesai" } else humanizeError(r.out)
                 Store.refresh(ctx)
             }
         }
@@ -163,9 +163,9 @@ fun KernelCard() {
             return@MoraCard
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatTile(label = "RAM terpakai", value = if (Store.ram >= 0) "${Store.ram}%" else "—", modifier = Modifier.weight(1f), valueColor = null)
-            StatTile(label = "Baterai", value = if (Store.batt.first >= 0) "${Store.batt.first}%" else "—", modifier = Modifier.weight(1f), valueColor = null)
-            StatTile(label = "Suhu baterai", value = if (Store.batt.second >= 0) "${Store.batt.second}°C" else "—", modifier = Modifier.weight(1f), valueColor = null)
+            StatTile(label = "RAM terpakai", value = if (Store.ram >= 0) "${Store.ram}%" else "—", modifier = Modifier.weight(1f), valueColor = null, flat = true)
+            StatTile(label = "Baterai", value = if (Store.batt.first >= 0) "${Store.batt.first}%" else "—", modifier = Modifier.weight(1f), valueColor = null, flat = true)
+            StatTile(label = "Suhu baterai", value = if (Store.batt.second >= 0) "${Store.batt.second}°C" else "—", modifier = Modifier.weight(1f), valueColor = null, flat = true)
         }
         Text(Store.kernelInfo, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

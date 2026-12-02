@@ -113,7 +113,7 @@ fun IdentityPrivacyAuditCard() {
             )
 
             if (result.apps.isEmpty()) {
-                Text("Tidak ditemukan aplikasi lain dengan deklarasi izin dalam kategori audit ini.")
+                EmptyHint("Tidak ditemukan aplikasi lain dengan deklarasi izin dalam kategori audit ini.")
             } else {
                 result.apps.take(20).forEach { app ->
                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {

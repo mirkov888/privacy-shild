@@ -107,8 +107,6 @@ private fun bandLabel(frequencyMhz: Int): String = when {
     else -> "$frequencyMhz MHz"
 }
 
-private fun shellQuote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
-
 // ---------- Tes kecepatan aktif (server publik Cloudflare) ----------
 
 private fun openConn(url: String): HttpURLConnection {
@@ -312,6 +310,15 @@ private fun SpeedReadout(label: String, bps: Long, color: Color, modifier: Modif
 }
 
 @Composable
+private fun LegendItem(label: String, color: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Canvas(Modifier.width(14.dp).height(4.dp)) { drawRect(color) }
+        Spacer(Modifier.width(4.dp))
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
 private fun SignalBars(levelDbm: Int) {
     val filled = when {
         levelDbm >= -50 -> 4
@@ -380,7 +387,7 @@ fun NetworkToolsScreen() {
         busy = true
         scope.launch {
             val result = withContext(Dispatchers.IO) { Root.sh(script) }
-            status = if (result.ok) "$label berhasil." else "$label gagal: ${result.out.take(200).ifBlank { "kode ${result.code}" }}"
+            status = if (result.ok) "$label berhasil." else "$label gagal: ${humanizeError(result.out.ifBlank { "kode ${result.code}" })}"
             busy = false
             after?.invoke()
         }
@@ -450,12 +457,16 @@ fun NetworkToolsScreen() {
                     )
                 } else {
                     Row(Modifier.fillMaxWidth()) {
-                        SpeedReadout("↓ Download", downBps, MaterialTheme.colorScheme.primary, Modifier.weight(1f))
-                        SpeedReadout("↑ Upload", upBps, MaterialTheme.colorScheme.tertiary, Modifier.weight(1f))
+                        SpeedReadout("Unduh", downBps, MaterialTheme.colorScheme.primary, Modifier.weight(1f))
+                        SpeedReadout("Unggah", upBps, MaterialTheme.colorScheme.tertiary, Modifier.weight(1f))
                     }
                     if (history.size >= 2) {
                         val downColor = MaterialTheme.colorScheme.primary
                         val upColor = MaterialTheme.colorScheme.tertiary
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            LegendItem("Unduh", downColor)
+                            LegendItem("Unggah", upColor)
+                        }
                         Canvas(Modifier.fillMaxWidth().height(56.dp)) {
                             val maxValue = (history.maxOf { maxOf(it.first, it.second) }).coerceAtLeast(1L).toFloat()
                             val stepX = size.width / (history.size - 1).toFloat()
@@ -486,9 +497,9 @@ fun NetworkToolsScreen() {
             MoraCard {
                 Text("Tes kecepatan", fontWeight = FontWeight.SemiBold)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StatTile("Ping (ms)", testPingMs?.toString() ?: "—", Modifier.weight(1f))
-                    StatTile("Download (Mbps)", testDownMbps?.let { String.format(Locale.US, "%.1f", it) } ?: "—", Modifier.weight(1f))
-                    StatTile("Upload (Mbps)", testUpMbps?.let { String.format(Locale.US, "%.1f", it) } ?: "—", Modifier.weight(1f))
+                    StatTile("Ping (ms)", testPingMs?.toString() ?: "—", Modifier.weight(1f), flat = true)
+                    StatTile("Unduh (Mbps)", testDownMbps?.let { String.format(Locale.US, "%.1f", it) } ?: "—", Modifier.weight(1f), flat = true)
+                    StatTile("Unggah (Mbps)", testUpMbps?.let { String.format(Locale.US, "%.1f", it) } ?: "—", Modifier.weight(1f), flat = true)
                 }
                 Button(
                     enabled = !testRunning,
@@ -673,7 +684,7 @@ fun NetworkToolsScreen() {
                                 if (entry.security == "Terbuka") {
                                     runRoot(
                                         "Menyambung ke ${entry.ssid}",
-                                        "cmd wifi connect-network ${shellQuote(entry.ssid)} open 2>&1"
+                                        "cmd wifi connect-network ${Root.quote(entry.ssid)} open 2>&1"
                                     ) { refreshSaved() }
                                 } else {
                                     connectPassword = ""
@@ -741,7 +752,7 @@ fun NetworkToolsScreen() {
                                 }
                                 runRoot(
                                     "Menyambung ke ${net.ssid}",
-                                    "cmd wifi connect-network ${shellQuote(net.ssid)} $sec 2>&1"
+                                    "cmd wifi connect-network ${Root.quote(net.ssid)} $sec 2>&1"
                                 )
                             }
                         ) { Text("Sambung") }
@@ -795,7 +806,7 @@ fun NetworkToolsScreen() {
                         connectTarget = null
                         runRoot(
                             "Menyambung ke $ssid",
-                            "cmd wifi connect-network ${shellQuote(ssid)} $sec ${shellQuote(pass)} 2>&1"
+                            "cmd wifi connect-network ${Root.quote(ssid)} $sec ${Root.quote(pass)} 2>&1"
                         ) { refreshSaved() }
                     }
                 ) { Text("Sambung") }

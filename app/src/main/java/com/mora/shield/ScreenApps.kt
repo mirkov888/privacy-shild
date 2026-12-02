@@ -144,7 +144,7 @@ fun AppsScreen() {
                     val tl = Store.events.filter { it.pkg == d.pkg }.take(12)
                     Spacer(Modifier.size(8.dp))
                     Text("Linimasa", style = MaterialTheme.typography.labelMedium)
-                    if (tl.isEmpty()) Text("Belum ada kejadian.", style = MaterialTheme.typography.bodySmall)
+                    if (tl.isEmpty()) EmptyHint("Belum ada kejadian.")
                     for (e in tl) {
                         Text(fmtTime(e.ts) + " · " + typeName(e.type) + (if (e.detail.isNotEmpty()) " (" + e.detail + ")" else ""), style = MaterialTheme.typography.bodySmall)
                     }

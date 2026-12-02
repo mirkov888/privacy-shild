@@ -25,4 +25,7 @@ object Root {
         val r = sh("id -u")
         return r.ok && r.out.trim() == "0"
     }
+
+    /** Mengutip nilai agar aman disisipkan ke perintah shell (tanda kutip tunggal). */
+    fun quote(s: String): String = "'" + s.replace("'", "'\\''") + "'"
 }
