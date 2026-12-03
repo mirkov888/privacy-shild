@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
@@ -52,6 +53,9 @@ fun MoreScreen(onSelect: (Int) -> Unit) {
             MoreEntry("Integrasi Modul v3.8", "Pengawas jaringan, audit izin, trafik, brankas, dan profil border/home", Icons.Filled.AddCircle, 11),
             MoreEntry("Kontrol aplikasi", "Bekukan dan aktifkan kembali aplikasi pihak ketiga secara individual", Icons.Filled.Menu, 12),
             MoreEntry("Alat", "Diagnostik, pemantauan layar, Kernel Manager, dan utilitas", Icons.Filled.List, 6)
+        ),
+        "Audio" to listOf(
+            MoreEntry("Mora Audio", "Kontrol modul Mora Audio Suite: mode dengar, bass, AutoEQ, codec, convolver", Icons.Filled.PlayArrow, 19)
         ),
         "Umum" to listOf(
             MoreEntry("Asisten AI", "Terjemah, penjelasan, dan chat dengan Gemini (kunci API sendiri)", Icons.Filled.Create, 18),
