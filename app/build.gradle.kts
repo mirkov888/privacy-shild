@@ -87,9 +87,9 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.9.1")
 
     // Mora Core persistent storage.
-    implementation("androidx.room:room-runtime:2.6.1")
-    implementation("androidx.room:room-ktx:2.6.1")
-    kapt("androidx.room:room-compiler:2.6.1")
+    implementation("androidx.room:room-runtime:2.7.2")
+    implementation("androidx.room:room-ktx:2.7.2")
+    kapt("androidx.room:room-compiler:2.7.2")
 
     // Mesin AI lokal on-device (llama.cpp via Llamatik, model GGUF).
     implementation("com.llamatik:library:1.10.1")
