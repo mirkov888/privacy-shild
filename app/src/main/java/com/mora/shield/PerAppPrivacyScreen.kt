@@ -106,6 +106,9 @@ fun PerAppPrivacyScreen() {
             "Kontrol Izin & Sensor per Aplikasi",
             "Izin sensitif, metadata sensor, clipboard, aktivitas latar belakang, dan firewall per aplikasi."
         )
+        if (!Store.installed) {
+            LockedModuleNotice("Mora Privacy Shield", "Firewall per aplikasi")
+        }
         if (rootAvailable == false) {
             Card(
                 Modifier.fillMaxWidth(),

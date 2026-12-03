@@ -134,6 +134,7 @@ fun MoraAudioScreen() {
         scope.launch {
             val r = withContext(Dispatchers.IO) { MoraAudioCtl.module("get_audio_status.sh") }
             if (r.ok) {
+                Store.audioInstalled = true
                 val j = MoraAudioCtl.lastJson(r.out)
                 if (j != null) {
                     status = j
@@ -291,6 +292,21 @@ fun MoraAudioScreen() {
             liveEqError = if (result.first.isEmpty()) "settings.json RySound tidak terbaca (modul belum terpasang?)" else null
             delay(5000)
         }
+    }
+
+    if (!Store.audioInstalled) {
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text("Mora Audio", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            LockedModuleCard(
+                moduleName = "Mora Audio Suite",
+                onOpenManager = { Store.requestedTab = 20 },
+                onRetry = { Store.refresh(context); refresh() }
+            )
+        }
+        return
     }
 
     LazyColumn(

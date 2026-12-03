@@ -78,7 +78,10 @@ fun MoreScreen(onSelect: (Int) -> Unit) {
         groups.forEach { (groupTitle, entries) ->
             item(key = "header-$groupTitle") { SectionHeader(groupTitle) }
             items(entries, key = { it.route }) { entry ->
-                NavRow(entry.icon, entry.title, entry.subtitle) { onSelect(entry.route) }
+                NavRow(
+                    entry.icon, entry.title, entry.subtitle,
+                    locked = (entry.route == 11 && !Store.installed) || (entry.route == 19 && !Store.audioInstalled)
+                ) { onSelect(entry.route) }
             }
         }
     }

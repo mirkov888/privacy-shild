@@ -12,11 +12,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -156,7 +159,7 @@ fun StatusChip(text: String, container: Color = MaterialTheme.colorScheme.primar
 
 /** Baris daftar yang bisa diklik: ikon, judul, subjudul, chevron. */
 @Composable
-fun NavRow(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
+fun NavRow(icon: ImageVector, title: String, subtitle: String, locked: Boolean = false, onClick: () -> Unit) {
     MoraCard(onClick = onClick) {
         Row(
             Modifier.fillMaxWidth(),
@@ -168,7 +171,52 @@ fun NavRow(icon: ImageVector, title: String, subtitle: String, onClick: () -> Un
                 Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
             }
-            Icon(Icons.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (locked) {
+                Icon(Icons.Filled.Lock, contentDescription = "Terkunci — modul tidak terpasang",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
+            } else {
+                Icon(Icons.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+/** Layar terkunci: modul pendukung tidak terpasang di root manager. */
+@Composable
+fun LockedModuleCard(moduleName: String, onOpenManager: () -> Unit, onRetry: (() -> Unit)? = null) {
+    MoraCard {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(Icons.Filled.Lock, contentDescription = "Terkunci",
+                tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(30.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("Fitur terkunci", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    "Modul $moduleName tidak terpasang di root manager. Pasang modulnya lalu reboot untuk mengaktifkan fitur ini.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = onOpenManager) { Text("Buka Manajer Modul") }
+            if (onRetry != null) OutlinedButton(onClick = onRetry) { Text("Coba lagi") }
+        }
+    }
+}
+
+/** Pemberitahuan ringkas: sebagian fitur layar ini butuh modul. */
+@Composable
+fun LockedModuleNotice(moduleName: String, feature: String) {
+    MoraCard {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(Icons.Filled.Lock, contentDescription = "Terkunci",
+                tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+            Text(
+                "$feature butuh modul $moduleName yang belum terpasang. Fitur lain di layar ini tetap bisa dipakai.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
+            )
         }
     }
 }

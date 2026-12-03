@@ -43,6 +43,7 @@ fun Map<String, String>.dry(k: String): Boolean = this[k] != "0"
 object Store {
     var rootOk by mutableStateOf<Boolean?>(null)
     var installed by mutableStateOf(false)
+    var audioInstalled by mutableStateOf(false)
     var version by mutableStateOf("")
     var cfg by mutableStateOf<Map<String, String>>(emptyMap())
     var events by mutableStateOf<List<Ps.Ev>>(emptyList())
@@ -138,8 +139,12 @@ object Store {
             rootOk = ok
             if (!ok) {
                 installed = false
+                audioInstalled = false
                 return@thread
             }
+            audioInstalled = Root.sh(
+                "for d in /data/adb/modules/mora_audio_suite /data/adb/ksu/modules/mora_audio_suite /data/adb/ap/modules/mora_audio_suite; do [ -f \"\$d/module.prop\" ] && echo yes && break; done"
+            ).out.contains("yes")
             val inst = Ps.installed()
             installed = inst
             if (!inst) return@thread

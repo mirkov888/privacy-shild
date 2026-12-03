@@ -73,7 +73,12 @@ fun AppsScreen() {
             FilterChip(selected = only == "new", onClick = { only = if (only == "new") "" else "new" }, label = { Text("Baru") })
         }
         if (!Store.installed) {
-            Column(Modifier.padding(horizontal = 16.dp)) { EmptyHint("Hubungkan modul terlebih dulu (lihat tab Beranda).") }
+            Column(Modifier.padding(horizontal = 16.dp)) {
+                LockedModuleCard(
+                    moduleName = "Mora Privacy Shield",
+                    onOpenManager = { Store.requestedTab = 20 }
+                )
+            }
         } else if (list.isEmpty()) {
             Column(Modifier.padding(horizontal = 16.dp)) { EmptyHint("Tidak ada aplikasi yang cocok.") }
         } else {

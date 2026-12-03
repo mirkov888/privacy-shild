@@ -68,6 +68,21 @@ fun ModuleV36Screen() {
     }
     val v=Regex("(\\d+)\\.(\\d+)\\.(\\d+)").find(Store.version)?.groupValues?.drop(1)?.mapNotNull{it.toIntOrNull()} ?: emptyList()
     val ok=v.size==3 && (v[0]>3 || (v[0]==3 && v[1]>=6))
+    if (!Store.installed) {
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text("Integrasi Modul v3.8", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            LockedModuleCard(
+                moduleName = "Mora Privacy Shield",
+                onOpenManager = { Store.requestedTab = 20 },
+                onRetry = { Store.refresh(ctx) }
+            )
+        }
+        return
+    }
+
     LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(horizontal=16.dp,vertical=14.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         item {
             Column {
