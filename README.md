@@ -51,10 +51,10 @@ Suite root & privasi untuk Android: anti-tracking, kontrol aplikasi dan modul, j
 ## Pratinjau
 
 <p align="center">
-  <img src="assets/preview-home.png" alt="Beranda" width="24%">
-  <img src="assets/preview-network.png" alt="Jaringan & WiFi" width="24%">
-  <img src="assets/preview-audio.png" alt="Mora Audio" width="24%">
-  <img src="assets/preview-linux.png" alt="Linux (chroot)" width="24%">
+  <img src="assets/Beranda.png" alt="Beranda" width="24%">
+  <img src="assets/Jaringan%20%26%20WiFi.png" alt="Jaringan & WiFi" width="24%">
+  <img src="assets/Mora%20Audio.png" alt="Mora Audio" width="24%">
+  <img src="assets/Linux%20(chroot).png" alt="Linux (chroot)" width="24%">
 </p>
 
 <p align="center"><i>Ilustrasi antarmuka Mora Shield.</i></p>
