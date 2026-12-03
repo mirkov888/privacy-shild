@@ -10,6 +10,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -25,7 +27,9 @@ data class ManagedApp(
     val label: String,
     val icon: androidx.compose.ui.graphics.ImageBitmap?,
     val disabled: Boolean,
-    val hidden: Boolean
+    val hidden: Boolean,
+    val isSystem: Boolean = false,
+    val isProtected: Boolean = false
 )
 
 object AppControlManager {
@@ -33,15 +37,41 @@ object AppControlManager {
     private val protectedPackages = setOf("com.mora.shield")
     private val protectedPrefixes = listOf("com.android.", "com.google.android.", "com.miui.", "com.xiaomi.", "android.")
 
+    /** Komponen inti yang tidak boleh dibekukan/dicopot (dari Mora System Manager). */
+    private val protectedSystemPackages = setOf(
+        "android", "com.mora.shield",
+        "com.android.systemui", "com.android.settings",
+        "com.android.phone", "com.android.server.telecom",
+        "com.android.providers.settings", "com.android.providers.media",
+        "com.android.packageinstaller", "com.google.android.packageinstaller",
+        "com.android.permissioncontroller", "com.android.shell",
+        "com.android.bluetooth", "com.android.nfc",
+        "com.android.providers.telephony", "com.android.providers.contacts",
+        "com.android.providers.downloads",
+        "com.android.networkstack", "com.android.networkstack.tethering"
+    )
+
     fun isSafeThirdPartyPackage(packageName: String): Boolean =
         packagePattern.matches(packageName) &&
             packageName !in protectedPackages &&
             packageName != "android" &&
             protectedPrefixes.none { packageName.startsWith(it) }
 
+    /** Boleh dikendalikan (bekukan/copot/sembunyikan): pola valid dan bukan komponen inti. */
+    fun isControllable(packageName: String): Boolean =
+        packagePattern.matches(packageName) && packageName !in protectedSystemPackages
+
+    fun isProtectedSystem(packageName: String): Boolean =
+        packageName in protectedSystemPackages
+
     fun parsePackages(output: String): Set<String> = output.lineSequence()
         .map { it.trim().removePrefix("package:") }
         .filter { isSafeThirdPartyPackage(it) }
+        .toSet()
+
+    private fun parseAllPackages(output: String): Set<String> = output.lineSequence()
+        .map { it.trim().removePrefix("package:") }
+        .filter { packagePattern.matches(it) }
         .toSet()
 
     fun parseLauncherComponents(output: String, packageName: String): Set<String> =
@@ -63,9 +93,9 @@ object AppControlManager {
 
     fun list(context: Context): List<ManagedApp> {
         val pm = context.packageManager
-        val installed = installedUserApps(context, PackageManager.MATCH_DISABLED_COMPONENTS)
-            .filter { isSafeThirdPartyPackage(it.packageName) }
-        val disabled = parsePackages(Root.sh("pm list packages -3 -d --user 0 2>/dev/null").out)
+        val installed = installedUserApps(context, PackageManager.MATCH_DISABLED_COMPONENTS, includeSystem = true)
+            .filter { packagePattern.matches(it.packageName) }
+        val disabled = parseAllPackages(Root.sh("pm list packages -d --user 0 2>/dev/null").out)
         val hidden = hiddenPackages(context)
         return installed.map { info ->
             val icon = try { pm.getApplicationIcon(info).toBitmap(96, 96).asImageBitmap() } catch (_: Exception) { null }
@@ -74,21 +104,82 @@ object AppControlManager {
                 try { pm.getApplicationLabel(info).toString() } catch (_: Exception) { info.packageName },
                 icon,
                 info.packageName in disabled || !info.enabled,
-                info.packageName in hidden
+                info.packageName in hidden,
+                (info.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0,
+                isProtectedSystem(info.packageName)
             )
         }.sortedWith(compareBy<ManagedApp> { it.disabled }.thenBy { it.label.lowercase() })
     }
 
     fun setDisabled(packageName: String, disabled: Boolean): Root.Result {
-        if (!isSafeThirdPartyPackage(packageName)) return Root.Result(2, "Paket tidak diizinkan untuk dikendalikan")
+        if (!isControllable(packageName)) return Root.Result(2, "Paket tidak diizinkan untuk dikendalikan")
         val command = if (disabled) "pm disable-user --user 0" else "pm enable --user 0"
         return Root.sh("$command '$packageName'")
     }
 
     /** Copot aplikasi pihak ketiga untuk user 0 (APK sistem tidak disentuh). */
     fun uninstallUserApp(packageName: String): Root.Result {
-        if (!isSafeThirdPartyPackage(packageName)) return Root.Result(2, "Paket tidak diizinkan untuk dicopot")
+        if (!isControllable(packageName)) return Root.Result(2, "Paket tidak diizinkan untuk dicopot")
         return Root.sh("pm uninstall --user 0 '$packageName'")
+    }
+
+    private fun sysAppModuleId(packageName: String): String =
+        "mora_sysapp_" + packageName.replace(Regex("[^A-Za-z0-9_]"), "_")
+
+    /** Apakah aplikasi ini dijadikan sistem oleh Mora Shield (modul overlay ada)? */
+    fun isMoraSystemApp(packageName: String): Boolean {
+        if (!packagePattern.matches(packageName)) return false
+        return Root.sh("test -d /data/adb/modules/${sysAppModuleId(packageName)} && echo YES").out.contains("YES")
+    }
+
+    /**
+     * Jadikan aplikasi pihak ketiga sebagai aplikasi sistem lewat modul
+     * KernelSU/Magisk (overlay system/app). Berlaku setelah reboot.
+     */
+    fun makeSystemApp(context: Context, packageName: String): Root.Result {
+        if (!packagePattern.matches(packageName) || packageName == "com.mora.shield") {
+            return Root.Result(2, "Paket tidak diizinkan")
+        }
+        val pm = context.packageManager
+        val info = try {
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                pm.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
+            } else {
+                @Suppress("DEPRECATION") pm.getPackageInfo(packageName, 0)
+            }
+        } catch (_: Exception) {
+            return Root.Result(3, "Paket tidak ditemukan")
+        }
+        val appInfo = info.applicationInfo ?: return Root.Result(3, "Info aplikasi kosong")
+        if ((appInfo.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0) {
+            return Root.Result(4, "Sudah aplikasi sistem")
+        }
+        val baseApk = appInfo.sourceDir ?: return Root.Result(3, "Path APK tidak diketahui")
+        val splits = appInfo.splitSourceDirs?.toList() ?: emptyList()
+        val label = try { pm.getApplicationLabel(appInfo).toString() } catch (_: Exception) { packageName }
+        val safeName = label.replace(Regex("[^A-Za-z0-9]"), "").ifBlank { "App" }
+        val moduleId = sysAppModuleId(packageName)
+        val dir = "/data/adb/modules/$moduleId/system/app/$safeName"
+        val copies = (listOf(baseApk) + splits).joinToString("\n") { path ->
+            val fileName = path.substringAfterLast('/')
+            "cp ${Root.quote(path)} ${Root.quote("$dir/$fileName")} || exit 6"
+        }
+        val script = """
+            mkdir -p ${Root.quote(dir)} || exit 5
+            $copies
+            chmod 755 /data/adb/modules/$moduleId /data/adb/modules/$moduleId/system /data/adb/modules/$moduleId/system/app ${Root.quote(dir)}
+            chmod 644 ${Root.quote(dir)}/*.apk
+            chown -R 0:0 /data/adb/modules/$moduleId
+            printf 'id=%s\nname=%s (Sistem)\nversion=1.0\nversionCode=1\nauthor=Mora Shield\ndescription=Menjadikan %s aplikasi sistem (overlay system/app)\n' ${Root.quote(moduleId)} ${Root.quote(label)} ${Root.quote(packageName)} > /data/adb/modules/$moduleId/module.prop
+            echo OK
+        """.trimIndent()
+        return Root.sh(script)
+    }
+
+    /** Kembalikan aplikasi sistem buatan Mora Shield jadi aplikasi biasa (hapus modul). */
+    fun revertSystemApp(packageName: String): Root.Result {
+        if (!packagePattern.matches(packageName)) return Root.Result(2, "Paket tidak diizinkan")
+        return Root.sh("rm -rf /data/adb/modules/${sysAppModuleId(packageName)} && echo OK")
     }
 
     /** Detail paket untuk dialog: versi, UID, dan path APK. */
@@ -113,7 +204,7 @@ object AppControlManager {
     }
 
     fun setHidden(context: Context, packageName: String, hidden: Boolean): Root.Result {
-        if (!isSafeThirdPartyPackage(packageName)) return Root.Result(2, "Paket tidak diizinkan untuk dikendalikan")
+        if (!isControllable(packageName)) return Root.Result(2, "Paket tidak diizinkan untuk dikendalikan")
         val prefs = context.getSharedPreferences("app_control", Context.MODE_PRIVATE)
         val key = HIDDEN_LAUNCHER_PREFIX + packageName
 
@@ -151,6 +242,7 @@ fun AppControlScreen() {
     var apps by remember { mutableStateOf<List<ManagedApp>>(emptyList()) }
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf("all") }
+    var typeFilter by remember { mutableStateOf("user") }
     var loading by remember { mutableStateOf(true) }
     var rootAvailable by remember { mutableStateOf<Boolean?>(null) }
     var pending by remember { mutableStateOf<ManagedApp?>(null) }
@@ -173,7 +265,12 @@ fun AppControlScreen() {
     LaunchedEffect(Unit) { reload() }
     val visible = apps.filter { app ->
         val matches = query.isBlank() || app.label.contains(query, true) || app.packageName.contains(query, true)
-        matches && when (filter) {
+        val matchesType = when (typeFilter) {
+            "user" -> !app.isSystem
+            "system" -> app.isSystem
+            else -> true
+        }
+        matches && matchesType && when (filter) {
             "enabled" -> !app.disabled
             "disabled" -> app.disabled
             "hidden" -> app.hidden
@@ -197,6 +294,18 @@ fun AppControlScreen() {
                 shape = RoundedCornerShape(22.dp)
             )
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = typeFilter == "user", onClick = { typeFilter = "user" }, label = { Text("Pihak ketiga") })
+                FilterChip(selected = typeFilter == "system", onClick = { typeFilter = "system" }, label = { Text("Sistem") })
+                FilterChip(selected = typeFilter == "all", onClick = { typeFilter = "all" }, label = { Text("Semua jenis") })
+            }
+            if (typeFilter != "user") {
+                Text(
+                    "Mode aplikasi sistem: membekukan/mencopot aplikasi sistem yang salah bisa menyebabkan bootloop. Komponen inti dilindungi dan tidak bisa diubah.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected = filter == "all", onClick = { filter = "all" }, label = { Text("Semua") })
                 FilterChip(selected = filter == "enabled", onClick = { filter = "enabled" }, label = { Text("Aktif") })
                 FilterChip(selected = filter == "disabled", onClick = { filter = "disabled" }, label = { Text("Dibekukan") })
@@ -205,10 +314,10 @@ fun AppControlScreen() {
                 TextButton(onClick = {
                     val report = buildString {
                         appendLine("Mora Shield — Inventaris Aplikasi")
-                        appendLine("Total: ${apps.size} aplikasi pihak ketiga")
+                        appendLine("Total: ${apps.size} aplikasi (${apps.count { it.isSystem }} sistem, ${apps.count { !it.isSystem }} pihak ketiga)")
                         appendLine()
                         apps.forEach { app ->
-                            appendLine("${app.label}\t${app.packageName}\t${if (app.disabled) "DIBEKUKAN" else "AKTIF"}${if (app.hidden) "\tDISEMBUNYIKAN" else ""}")
+                            appendLine("${app.label}\t${app.packageName}\t${if (app.isSystem) "SISTEM" else "PIHAK KETIGA"}\t${if (app.disabled) "DIBEKUKAN" else "AKTIF"}${if (app.hidden) "\tDISEMBUNYIKAN" else ""}")
                         }
                     }
                     val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
@@ -240,13 +349,22 @@ fun AppControlScreen() {
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(app.label, fontWeight = FontWeight.SemiBold)
                                     Text(app.packageName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(when { app.disabled -> "Dibekukan · tidak berjalan"; app.hidden -> "Aktif · ikon disembunyikan"; else -> "Aktif · terlihat di launcher" }, style = MaterialTheme.typography.labelSmall,
+                                    Text(when {
+                                        app.isProtected -> "Komponen inti · dilindungi"
+                                        app.disabled -> "Dibekukan · tidak berjalan"
+                                        app.hidden -> "Aktif · ikon disembunyikan"
+                                        else -> "Aktif · terlihat di launcher"
+                                    } + if (app.isSystem) " · Sistem" else "", style = MaterialTheme.typography.labelSmall,
                                         color = if (app.disabled) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
                                 }
-                                Column(horizontalAlignment = Alignment.End) {
-                                    Button(enabled = !actionBusy, onClick = { pendingAction = "freeze"; pending = app }) { Text(if (app.disabled) "Aktifkan" else "Bekukan") }
-                                    TextButton(enabled = !actionBusy && !app.disabled, onClick = { pendingAction = "hide"; pending = app }) { Text(if (app.hidden) "Tampilkan" else "Sembunyikan") }
-                                    TextButton(enabled = !actionBusy, onClick = { detailApp = app }) { Text("Detail") }
+                                if (app.isProtected) {
+                                    Text("Dilindungi", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                } else {
+                                    Column(horizontalAlignment = Alignment.End) {
+                                        Button(enabled = !actionBusy, onClick = { pendingAction = "freeze"; pending = app }) { Text(if (app.disabled) "Aktifkan" else "Bekukan") }
+                                        TextButton(enabled = !actionBusy && !app.disabled, onClick = { pendingAction = "hide"; pending = app }) { Text(if (app.hidden) "Tampilkan" else "Sembunyikan") }
+                                        TextButton(enabled = !actionBusy, onClick = { detailApp = app }) { Text("Detail") }
+                                    }
                                 }
                             }
                         }
@@ -255,11 +373,16 @@ fun AppControlScreen() {
             }
         }
         status?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
-        Text("Sembunyikan menonaktifkan komponen ikon launcher saja. Aplikasi tetap terpasang dan dapat berjalan, serta paketnya tetap terlihat melalui Settings, ADB, dan pemeriksaan sistem. Aplikasi sistem dan Mora Shield dilindungi.",
+        Text("Sembunyikan menonaktifkan komponen ikon launcher saja. Aplikasi tetap terpasang dan dapat berjalan, serta paketnya tetap terlihat melalui Settings, ADB, dan pemeriksaan sistem. Komponen inti (SystemUI, Settings, telepon, installer, dll.) dan Mora Shield dilindungi. Membekukan/mencopot aplikasi sistem yang salah bisa menyebabkan bootloop — copot untuk user 0 bisa dibatalkan dengan memasang lagi dari Terminal (pm install-existing).",
             Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 
     detailApp?.let { app ->
+        val moraSystemApp by produceState(initialValue = false, app.packageName) {
+            value = if (app.isSystem) {
+                withContext(Dispatchers.IO) { AppControlManager.isMoraSystemApp(app.packageName) }
+            } else false
+        }
         AlertDialog(
             onDismissRequest = { detailApp = null },
             title = { Text(app.label) },
@@ -268,6 +391,7 @@ fun AppControlScreen() {
                     Text(app.packageName, style = MaterialTheme.typography.bodyMedium)
                     InfoList(
                         listOf(
+                            "Jenis" to if (app.isSystem) "Aplikasi sistem" else "Aplikasi pihak ketiga",
                             "Status" to when {
                                 app.disabled -> "Dibekukan"
                                 app.hidden -> "Aktif, ikon disembunyikan"
@@ -275,6 +399,20 @@ fun AppControlScreen() {
                             }
                         ) + AppControlManager.detail(context, app.packageName)
                     )
+                    if (!app.isSystem && !app.isProtected) {
+                        Button(enabled = !actionBusy, onClick = {
+                            detailApp = null
+                            pendingAction = "makesys"
+                            pending = app
+                        }) { Text("Jadikan aplikasi sistem") }
+                    }
+                    if (moraSystemApp) {
+                        OutlinedButton(enabled = !actionBusy, onClick = {
+                            detailApp = null
+                            pendingAction = "revertsys"
+                            pending = app
+                        }) { Text("Kembalikan jadi aplikasi biasa") }
+                    }
                 }
             },
             confirmButton = {
@@ -291,14 +429,20 @@ fun AppControlScreen() {
     pending?.let { app ->
         val hiding = pendingAction == "hide"
         val uninstalling = pendingAction == "uninstall"
+        val makingSystem = pendingAction == "makesys"
+        val revertingSystem = pendingAction == "revertsys"
         val disabling = !app.disabled
         AlertDialog(
             onDismissRequest = { if (!actionBusy) pending = null },
-            title = { Text(when { uninstalling -> "Copot aplikasi?"; hiding && app.hidden -> "Tampilkan aplikasi?"; hiding -> "Sembunyikan aplikasi?"; disabling -> "Bekukan aplikasi?"; else -> "Aktifkan aplikasi?" }) },
+            title = { Text(when { makingSystem -> "Jadikan aplikasi sistem?"; revertingSystem -> "Kembalikan jadi aplikasi biasa?"; uninstalling -> "Copot aplikasi?"; hiding && app.hidden -> "Tampilkan aplikasi?"; hiding -> "Sembunyikan aplikasi?"; disabling -> "Bekukan aplikasi?"; else -> "Aktifkan aplikasi?" }) },
             text = { Text(when {
+                makingSystem -> "${app.label} akan dipasang sebagai aplikasi sistem lewat modul KernelSU/Magisk (overlay system/app). Berlaku setelah reboot. Sebagai aplikasi sistem, aplikasi tidak bisa dicopot biasa dan bisa mendapat izin khusus. Modulnya bisa dihapus kapan saja dari Manajer Modul atau dari sini."
+                revertingSystem -> "Modul overlay untuk ${app.label} akan dihapus. Setelah reboot, aplikasi kembali jadi aplikasi biasa (tetap terpasang sebagai aplikasi pengguna)."
+                uninstalling && app.isSystem -> "${app.label} adalah aplikasi SISTEM dan akan dicopot untuk user 0 (APK tetap di partisi sistem, bisa dipasang lagi). Aplikasi sistem yang penting untuk ROM bisa menyebabkan bootloop. Lanjutkan hanya jika kamu yakin."
                 uninstalling -> "${app.label} akan dicopot untuk user 0. Data aplikasi dapat ikut terhapus."
                 hiding && app.hidden -> "${app.label} akan ditampilkan kembali di launcher. Aplikasi tetap aktif."
                 hiding -> "${app.label} tetap terpasang dan dapat berjalan. Hanya komponen ikon launcher yang dinonaktifkan; aplikasi masih dapat dipanggil melalui intent atau tautan, dan paket tetap terlihat melalui Settings/ADB."
+                disabling && app.isSystem -> "${app.label} adalah aplikasi SISTEM dan akan dinonaktifkan untuk pengguna saat ini. Jika ROM bergantung padanya, perangkat bisa bootloop. Data tidak dihapus dan bisa diaktifkan lagi dari sini."
                 disabling -> "${app.label} akan dinonaktifkan untuk pengguna saat ini. Data tidak dihapus, tetapi aplikasi tidak dapat dijalankan."
                 else -> "${app.label} akan diaktifkan kembali. Data aplikasi tetap dipertahankan."
             }) },
@@ -308,12 +452,16 @@ fun AppControlScreen() {
                     pending = null
                     thread {
                         val result = when {
+                            makingSystem -> AppControlManager.makeSystemApp(context.applicationContext, app.packageName)
+                            revertingSystem -> AppControlManager.revertSystemApp(app.packageName)
                             uninstalling -> AppControlManager.uninstallUserApp(app.packageName)
                             hiding -> AppControlManager.setHidden(context.applicationContext, app.packageName, !app.hidden)
                             else -> AppControlManager.setDisabled(app.packageName, disabling)
                         }
                         apps = if (result.ok) AppControlManager.list(context.applicationContext) else apps
                         status = if (result.ok) when {
+                            makingSystem -> "${app.label} dijadikan aplikasi sistem. Reboot untuk menerapkan."
+                            revertingSystem -> "Modul ${app.label} dihapus. Reboot untuk menerapkan."
                             uninstalling -> "${app.label} berhasil dicopot."
                             hiding && app.hidden -> "${app.label} ditampilkan kembali."
                             hiding -> "${app.label} disembunyikan dari launcher."
@@ -322,7 +470,7 @@ fun AppControlScreen() {
                         } else "Gagal mengubah ${app.label}: ${result.out.take(160)}"
                         actionBusy = false
                     }
-                }) { Text(when { uninstalling -> "Copot"; hiding && app.hidden -> "Tampilkan"; hiding -> "Sembunyikan"; disabling -> "Bekukan"; else -> "Aktifkan" }) }
+                }) { Text(when { makingSystem -> "Jadikan sistem"; revertingSystem -> "Kembalikan"; uninstalling -> "Copot"; hiding && app.hidden -> "Tampilkan"; hiding -> "Sembunyikan"; disabling -> "Bekukan"; else -> "Aktifkan" }) }
             },
             dismissButton = { TextButton(enabled = !actionBusy, onClick = { pending = null }) { Text("Batal") } }
         )
