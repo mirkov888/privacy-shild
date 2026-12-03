@@ -217,6 +217,7 @@ fun MoraApp() {
         28 -> "Game Space"
         29 -> "Log Sistem"
         30 -> "Peluncur Aktivitas"
+        31 -> "Mirror Layar"
         9 -> "Keamanan & Privasi"
         10 -> "Statistik Jaringan"
         else -> "Lainnya"
@@ -355,6 +356,7 @@ fun MoraApp() {
                         28 -> GameSpaceScreen()
                         29 -> LogViewerScreen()
                         30 -> ActivityLauncherScreen()
+                        31 -> MirrorScreen()
                         9 -> ActivityMonitorScreen(initialSection = "SECURITY")
                         10 -> ActivityMonitorScreen(initialSection = "NETWORK")
                     }
