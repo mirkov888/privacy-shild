@@ -8,6 +8,13 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import kotlinx.coroutines.Dispatchers
@@ -15,9 +22,11 @@ import kotlinx.coroutines.withContext
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import kotlin.concurrent.thread
@@ -289,29 +298,45 @@ fun AppControlScreen() {
         } else {
             OutlinedTextField(
                 value = query, onValueChange = { query = it }, singleLine = true,
-                label = { Text("Cari nama atau package") },
+                placeholder = { Text("Cari nama atau package") },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { query = "" }) {
+                            Icon(Icons.Filled.Close, contentDescription = "Hapus pencarian")
+                        }
+                    }
+                },
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(22.dp)
             )
+            Text("Jenis", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected = typeFilter == "user", onClick = { typeFilter = "user" }, label = { Text("Pihak ketiga") })
                 FilterChip(selected = typeFilter == "system", onClick = { typeFilter = "system" }, label = { Text("Sistem") })
                 FilterChip(selected = typeFilter == "all", onClick = { typeFilter = "all" }, label = { Text("Semua jenis") })
             }
             if (typeFilter != "user") {
-                Text(
-                    "Mode aplikasi sistem: membekukan/mencopot aplikasi sistem yang salah bisa menyebabkan bootloop. Komponen inti dilindungi dan tidak bisa diubah.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error
-                )
+                Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.errorContainer) {
+                    Text(
+                        "Mode aplikasi sistem: membekukan/mencopot aplikasi sistem yang salah bisa menyebabkan bootloop. Komponen inti dilindungi dan tidak bisa diubah.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
             }
+            Text("Status", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected = filter == "all", onClick = { filter = "all" }, label = { Text("Semua") })
                 FilterChip(selected = filter == "enabled", onClick = { filter = "enabled" }, label = { Text("Aktif") })
                 FilterChip(selected = filter == "disabled", onClick = { filter = "disabled" }, label = { Text("Dibekukan") })
                 FilterChip(selected = filter == "hidden", onClick = { filter = "hidden" }, label = { Text("Disembunyikan") })
-                TextButton(onClick = { reload() }) { Text("Muat ulang") }
-                TextButton(onClick = {
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("${visible.size} aplikasi · ${apps.count { it.disabled }} dibekukan · ${apps.count { it.hidden }} disembunyikan", style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+                IconButton(onClick = { reload() }) { Icon(Icons.Filled.Refresh, contentDescription = "Muat ulang") }
+                IconButton(onClick = {
                     val report = buildString {
                         appendLine("Mora Shield — Inventaris Aplikasi")
                         appendLine("Total: ${apps.size} aplikasi (${apps.count { it.isSystem }} sistem, ${apps.count { !it.isSystem }} pihak ketiga)")
@@ -326,9 +351,8 @@ fun AppControlScreen() {
                         putExtra(android.content.Intent.EXTRA_TEXT, report)
                     }
                     context.startActivity(android.content.Intent.createChooser(send, "Ekspor inventaris aplikasi"))
-                }) { Text("Ekspor") }
+                }) { Icon(Icons.Filled.Share, contentDescription = "Ekspor inventaris") }
             }
-            Text("${visible.size} aplikasi · ${apps.count { it.disabled }} dibekukan · ${apps.count { it.hidden }} disembunyikan", style = MaterialTheme.typography.labelMedium)
             if (loading) {
                 Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     CircularProgressIndicator()
@@ -343,27 +367,58 @@ fun AppControlScreen() {
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(visible, key = { it.packageName }) { app ->
-                        MoraCard {
+                        var menuOpen by remember { mutableStateOf(false) }
+                        MoraCard(onClick = { detailApp = app }) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                if (app.icon != null) Image(app.icon, null, Modifier.size(42.dp))
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(app.label, fontWeight = FontWeight.SemiBold)
-                                    Text(app.packageName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(when {
-                                        app.isProtected -> "Komponen inti · dilindungi"
-                                        app.disabled -> "Dibekukan · tidak berjalan"
-                                        app.hidden -> "Aktif · ikon disembunyikan"
-                                        else -> "Aktif · terlihat di launcher"
-                                    } + if (app.isSystem) " · Sistem" else "", style = MaterialTheme.typography.labelSmall,
-                                        color = if (app.disabled) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                                if (app.icon != null) Image(app.icon, null, Modifier.size(42.dp).alpha(if (app.disabled) 0.45f else 1f))
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(app.label, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(app.packageName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        StatusChip(
+                                            text = when {
+                                                app.isProtected -> "Dilindungi"
+                                                app.disabled -> "Dibekukan"
+                                                app.hidden -> "Disembunyikan"
+                                                else -> "Aktif"
+                                            },
+                                            container = when {
+                                                app.isProtected -> MaterialTheme.colorScheme.secondaryContainer
+                                                app.disabled -> MaterialTheme.colorScheme.errorContainer
+                                                app.hidden -> MaterialTheme.colorScheme.tertiaryContainer
+                                                else -> MaterialTheme.colorScheme.primaryContainer
+                                            },
+                                            content = when {
+                                                app.isProtected -> MaterialTheme.colorScheme.onSecondaryContainer
+                                                app.disabled -> MaterialTheme.colorScheme.onErrorContainer
+                                                app.hidden -> MaterialTheme.colorScheme.onTertiaryContainer
+                                                else -> MaterialTheme.colorScheme.onPrimaryContainer
+                                            }
+                                        )
+                                        if (app.isSystem) Text("Sistem", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
                                 }
                                 if (app.isProtected) {
-                                    Text("Dilindungi", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Icon(Icons.Filled.Lock, contentDescription = "Dilindungi", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                                 } else {
-                                    Column(horizontalAlignment = Alignment.End) {
-                                        Button(enabled = !actionBusy, onClick = { pendingAction = "freeze"; pending = app }) { Text(if (app.disabled) "Aktifkan" else "Bekukan") }
-                                        TextButton(enabled = !actionBusy && !app.disabled, onClick = { pendingAction = "hide"; pending = app }) { Text(if (app.hidden) "Tampilkan" else "Sembunyikan") }
-                                        TextButton(enabled = !actionBusy, onClick = { detailApp = app }) { Text("Detail") }
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        FilledTonalButton(enabled = !actionBusy, onClick = { pendingAction = "freeze"; pending = app }) { Text(if (app.disabled) "Aktifkan" else "Bekukan") }
+                                        Box {
+                                            IconButton(onClick = { menuOpen = true }) {
+                                                Icon(Icons.Filled.MoreVert, contentDescription = "Aksi lainnya")
+                                            }
+                                            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                                DropdownMenuItem(
+                                                    text = { Text(if (app.hidden) "Tampilkan ikon" else "Sembunyikan ikon") },
+                                                    enabled = !actionBusy && !app.disabled,
+                                                    onClick = { menuOpen = false; pendingAction = "hide"; pending = app }
+                                                )
+                                                DropdownMenuItem(
+                                                    text = { Text("Detail") },
+                                                    onClick = { menuOpen = false; detailApp = app }
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -416,11 +471,13 @@ fun AppControlScreen() {
                 }
             },
             confirmButton = {
-                TextButton(enabled = !actionBusy, onClick = {
-                    detailApp = null
-                    pendingAction = "uninstall"
-                    pending = app
-                }) { Text("Copot untuk user 0", color = MaterialTheme.colorScheme.error) }
+                if (!app.isProtected) {
+                    TextButton(enabled = !actionBusy, onClick = {
+                        detailApp = null
+                        pendingAction = "uninstall"
+                        pending = app
+                    }) { Text("Copot untuk user 0", color = MaterialTheme.colorScheme.error) }
+                }
             },
             dismissButton = { TextButton(onClick = { detailApp = null }) { Text("Tutup") } }
         )
