@@ -7,7 +7,7 @@ plugins {
 
 android {
     namespace = "com.mora.shield"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.mora.shield"
