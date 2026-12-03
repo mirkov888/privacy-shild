@@ -8,14 +8,24 @@ object Root {
 
     fun sh(script: String): Result = try {
         val p = ProcessBuilder("su", "-c", script).redirectErrorStream(true).start()
-        val out = p.inputStream.bufferedReader().readText().trim()
-        Result(p.waitFor(), out)
+        var out = ""
+        val reader = kotlin.concurrent.thread { out = p.inputStream.bufferedReader().readText().trim() }
+        if (p.waitFor(30, java.util.concurrent.TimeUnit.SECONDS)) {
+            reader.join()
+            Result(p.exitValue(), out)
+        } else {
+            p.destroyForcibly()
+            Result(-2, "timeout")
+        }
     } catch (e: Exception) {
         Result(-1, e.message ?: "su tidak tersedia")
     }
 
     fun available(): Boolean {
         val r = sh("id -u")
-        return r.ok && r.out.endsWith("0")
+        return r.ok && r.out.trim() == "0"
     }
+
+    /** Mengutip nilai agar aman disisipkan ke perintah shell (tanda kutip tunggal). */
+    fun quote(s: String): String = "'" + s.replace("'", "'\\''") + "'"
 }

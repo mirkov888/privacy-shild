@@ -22,7 +22,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -84,14 +83,12 @@ fun LinkCard() {
             }
         }
         Divider()
-        key(tick) {
-            PrefChoice("YouTube", "lk_yt", listOf("off" to "Tidak dialihkan", "invidious" to "Invidious", "piped" to "Piped", "newpipe" to "Aplikasi NewPipe", "libretube" to "Aplikasi LibreTube"), "off") { tick++ }
-            PrefHost("Alamat Invidious/Piped", "lk_yt_host", "contoh: yewtu.be") { tick++ }
-            PrefChoice("X / Twitter", "lk_tw", listOf("off" to "Tidak dialihkan", "on" to "Alihkan ke Nitter"), "off") { tick++ }
-            PrefHost("Alamat Nitter", "lk_tw_host", "contoh: nitter.example.org") { tick++ }
-            PrefChoice("Reddit", "lk_rd", listOf("off" to "Tidak dialihkan", "on" to "Alihkan ke Redlib"), "off") { tick++ }
-            PrefHost("Alamat Redlib", "lk_rd_host", "contoh: redlib.example.org") { tick++ }
-        }
+        PrefChoice("YouTube", "lk_yt", listOf("off" to "Tidak dialihkan", "invidious" to "Invidious", "piped" to "Piped", "newpipe" to "Aplikasi NewPipe", "libretube" to "Aplikasi LibreTube"), "off", refreshKey = tick) { tick++ }
+        PrefHost("Alamat Invidious/Piped", "lk_yt_host", "contoh: yewtu.be", refreshKey = tick) { tick++ }
+        PrefChoice("X / Twitter", "lk_tw", listOf("off" to "Tidak dialihkan", "on" to "Alihkan ke Nitter"), "off", refreshKey = tick) { tick++ }
+        PrefHost("Alamat Nitter", "lk_tw_host", "contoh: nitter.example.org", refreshKey = tick) { tick++ }
+        PrefChoice("Reddit", "lk_rd", listOf("off" to "Tidak dialihkan", "on" to "Alihkan ke Redlib"), "off", refreshKey = tick) { tick++ }
+        PrefHost("Alamat Redlib", "lk_rd_host", "contoh: redlib.example.org", refreshKey = tick) { tick++ }
         Text(
             "Pengalihan otomatis saat mengetuk link di aplikasi lain butuh izin sekali: Pengaturan sistem > Aplikasi > Mora Shield > Buka secara default > tambahkan tautan. Menu Bagikan > \"Mora Shield\" selalu bisa dipakai tanpa itu.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -113,10 +110,10 @@ fun LinkCard() {
 }
 
 @Composable
-fun PrefChoice(title: String, key: String, options: List<Pair<String, String>>, default: String, onChange: () -> Unit) {
+fun PrefChoice(title: String, key: String, options: List<Pair<String, String>>, default: String, refreshKey: Int = 0, onChange: () -> Unit) {
     val ctx = LocalContext.current
     val prefs = ctx.getSharedPreferences(Linker.PREFS, Context.MODE_PRIVATE)
-    var cur by remember { mutableStateOf(prefs.getString(key, default) ?: default) }
+    var cur by remember(refreshKey) { mutableStateOf(prefs.getString(key, default) ?: default) }
     var open by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().clickableRow { open = true }.padding(vertical = 10.dp),
@@ -151,10 +148,10 @@ fun PrefChoice(title: String, key: String, options: List<Pair<String, String>>, 
 }
 
 @Composable
-fun PrefHost(title: String, key: String, hint: String, onChange: () -> Unit) {
+fun PrefHost(title: String, key: String, hint: String, refreshKey: Int = 0, onChange: () -> Unit) {
     val ctx = LocalContext.current
     val prefs = ctx.getSharedPreferences(Linker.PREFS, Context.MODE_PRIVATE)
-    var cur by remember { mutableStateOf(prefs.getString(key, "") ?: "") }
+    var cur by remember(refreshKey) { mutableStateOf(prefs.getString(key, "") ?: "") }
     var open by remember { mutableStateOf(false) }
     var text by remember { mutableStateOf(cur) }
     var err by remember { mutableStateOf(false) }

@@ -251,7 +251,7 @@ private fun LocalAutomationRulesCard() {
                 label = { Text("Medium ke atas") }
             )
         }
-        Text("Cooldown 5 menit per sumber, jenis event, dan aplikasi terdampak untuk mencegah spam. Izin notifikasi Android harus aktif.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Jeda 5 menit per sumber, jenis kejadian, dan aplikasi terdampak untuk mencegah spam. Izin notifikasi Android harus aktif.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(
             if (saved) "Aturan tersimpan di perangkat." else if (config.enabled) "Aturan aktif · lokal" else "Aturan nonaktif sampai kamu mengaktifkannya.",
             style = MaterialTheme.typography.labelSmall,

@@ -21,11 +21,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.webkit.WebSettingsCompat
@@ -35,6 +36,7 @@ import com.mora.shield.identity.IdentityProfile
 import com.mora.shield.identity.IdentityProtectionSettings
 import com.mora.shield.identity.IdentityDiagnosticsStore
 import com.mora.shield.identity.IdentityDiagnostics
+import kotlinx.coroutines.launch
 import org.json.JSONTokener
 
 /**
@@ -49,6 +51,7 @@ fun IdentityWebViewPreview(
 ) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
+    val scope = rememberCoroutineScope()
     val diagnostics = remember(context) { IdentityDiagnosticsStore(context) }
     var previewWebView by remember(profile.id, protection, sessionSeed) { mutableStateOf<WebView?>(null) }
     var diagnosticMessage by remember(profile.id, protection, sessionSeed) { mutableStateOf("") }
@@ -95,7 +98,7 @@ fun IdentityWebViewPreview(
         PREVIEW_HTML.replace("/*MORA_PROTECTION_SCRIPT*/", script)
     }
 
-    Text("Preview WebView Mora • " + profile.model, style = MaterialTheme.typography.titleSmall)
+    Text("Pratinjau WebView Mora • " + profile.model, style = MaterialTheme.typography.titleSmall)
     Text(
         "Sesi terisolasi • jaringan diblokir • DOM Storage/cache nonaktif",
         style = MaterialTheme.typography.bodySmall,
@@ -123,7 +126,7 @@ fun IdentityWebViewPreview(
                     } else {
                         changes.joinToString("\n")
                     }
-                    clipboard.setText(AnnotatedString(report))
+                    scope.launch { clipboard.setText(AnnotatedString(report)) }
                 }
             },
             modifier = Modifier.weight(1f)
@@ -132,7 +135,7 @@ fun IdentityWebViewPreview(
     OutlinedButton(
         onClick = {
             captureReport { report ->
-                clipboard.setText(AnnotatedString(report))
+                scope.launch { clipboard.setText(AnnotatedString(report)) }
                 diagnosticMessage = "Laporan JSON terbaru disalin ke clipboard."
             }
         },
@@ -151,7 +154,7 @@ fun IdentityWebViewPreview(
         onClick = {
             captureReport { report ->
                 val summary = IdentityDiagnostics.leakageSummary(report)
-                clipboard.setText(AnnotatedString(summary))
+                scope.launch { clipboard.setText(AnnotatedString(summary)) }
                 diagnosticMessage = "Laporan permukaan identitas disalin. Periksa catatan WebRTC dan keterbatasan jaringan."
             }
         },

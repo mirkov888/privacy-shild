@@ -1,8 +1,9 @@
 package com.mora.shield
 
-import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -13,7 +14,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.UUID
 
@@ -39,13 +42,14 @@ fun PerAppLocationScreen() {
     var moduleInstalled by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        apps = runCatching {
-            context.packageManager.getInstalledApplications(PackageManager.MATCH_DISABLED_COMPONENTS)
-                .filter { it.flags and ApplicationInfo.FLAG_SYSTEM == 0 }
-                .filter { AppControlManager.isSafeThirdPartyPackage(it.packageName) }
-                .map { LocationApp(it.packageName, context.packageManager.getApplicationLabel(it).toString()) }
-                .sortedBy { it.label.lowercase(Locale.ROOT) }
-        }.getOrDefault(emptyList())
+        apps = withContext(Dispatchers.IO) {
+            runCatching {
+                installedUserApps(context, PackageManager.MATCH_DISABLED_COMPONENTS)
+                    .filter { AppControlManager.isSafeThirdPartyPackage(it.packageName) }
+                    .map { LocationApp(it.packageName, context.packageManager.getApplicationLabel(it).toString()) }
+                    .sortedBy { it.label.lowercase(Locale.ROOT) }
+            }.getOrDefault(emptyList())
+        }
         moduleInstalled = runCatching { context.packageManager.getPackageInfo("com.mora.shield.locationhook", 0) }.isSuccess
     }
 
@@ -87,7 +91,7 @@ fun PerAppLocationScreen() {
     }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        PageIntro("Per-App Location Control", "Profil, preset, dan aktivasi lokasi disimpan terpisah untuk setiap aplikasi.")
+        PageIntro("Lokasi per Aplikasi", "Profil, preset, dan aktivasi lokasi disimpan terpisah untuk setiap aplikasi.")
         Card(Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
@@ -128,7 +132,7 @@ fun PerAppLocationScreen() {
             }
         } else {
             val app = selected!!
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = { selected = null; profile = null; status = null }) { Text("‹ Daftar aplikasi") }
                     Spacer(Modifier.weight(1f))
@@ -136,7 +140,7 @@ fun PerAppLocationScreen() {
                         PerAppLocationStore.disableAll(context)
                         profile = profile?.copy(enabled = false)
                         status = "Emergency disable: semua profil spoofing dinonaktifkan."
-                    }) { Text("Disable all") }
+                    }) { Text("Nonaktifkan semua") }
                 }
                 Text(app.label, fontWeight = FontWeight.SemiBold)
                 Text(app.packageName, style = MaterialTheme.typography.labelSmall)
@@ -170,9 +174,9 @@ fun PerAppLocationScreen() {
                 ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
                     OutlinedTextField(profile?.mode?.title ?: "Lokasi asli", {}, readOnly = true,
                         label = { Text("Mode lokasi") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
-                        modifier = Modifier.fillMaxWidth().menuAnchor())
+                        modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable))
                     ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                        LocationMode.values().forEach { mode ->
+                        LocationMode.entries.forEach { mode ->
                             DropdownMenuItem(text = { Text(mode.title) }, onClick = {
                                 val next = profile?.copy(mode = mode, enabled = false)
                                 if (next != null) {
@@ -218,7 +222,7 @@ fun PerAppLocationScreen() {
                         presets.firstOrNull { it.id == selectedPresetId }?.name ?: "Pilih preset tersimpan",
                         {}, readOnly = true, label = { Text("Preset") },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(presetMenuExpanded) },
-                        modifier = Modifier.fillMaxWidth().menuAnchor()
+                        modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable)
                     )
                     ExposedDropdownMenu(expanded = presetMenuExpanded, onDismissRequest = { presetMenuExpanded = false }) {
                         presets.forEach { preset ->

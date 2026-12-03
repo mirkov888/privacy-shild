@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -45,9 +46,10 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 // ---------------------------------------------------------------- Kartu & judul
 
@@ -64,8 +66,12 @@ fun SectionCard(
     ) {
         Column(Modifier.padding(vertical = 16.dp)) {
             Row(
-                Modifier.fillMaxWidth().then(if (collapsible) Modifier.clickable { open = !open } else Modifier)
-                    .padding(horizontal = 16.dp),
+                Modifier.fillMaxWidth().then(
+                    if (collapsible) Modifier
+                        .semantics { stateDescription = if (open) "Terbuka" else "Tertutup" }
+                        .clickable { open = !open }
+                    else Modifier
+                ).padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
@@ -192,7 +198,7 @@ fun ChoiceRow(
     val label = options.firstOrNull { it.first == cur }?.second ?: cur.ifEmpty { "—" }
     Row(
         Modifier.fillMaxWidth().clickableRow { if (Store.installed) open = true }
-            .padding(vertical = 10.dp),
+            .heightIn(min = 48.dp).padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         RowText(title, sub, Modifier.weight(1f))
@@ -294,7 +300,7 @@ fun ScoreRing(score: Int, modifier: Modifier = Modifier) {
             drawArc(col, 135f, 270f * anim, false, Offset(inset, inset), sz, style = Stroke(sw, cap = StrokeCap.Round))
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("$score", fontSize = 34.sp, fontWeight = FontWeight.Bold)
+            Text("$score", style = MaterialTheme.typography.headlineLarge)
             Text("skor", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

@@ -1,6 +1,5 @@
 package com.mora.shield
 
-import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -38,7 +37,7 @@ fun EncryptedSettingsCard() {
                     }
                     val backup = Ps.run("backup")
                     if (!backup.ok) {
-                        Store.message = "Ekspor gagal: ${backup.out.take(120)}"
+                        Store.message = "Ekspor gagal: ${humanizeError(backup.out)}"
                         return@thread
                     }
                     val encrypted = EncryptedAuditExport.encrypt(backup.out.toByteArray(Charsets.UTF_8), secret.toCharArray())
@@ -71,16 +70,7 @@ fun EncryptedSettingsCard() {
                         return@thread
                     }
                     val text = String(plain, Charsets.UTF_8)
-                    val validLine = Regex("^(#.*|[A-Za-z0-9_]+=[A-Za-z0-9._,:/-]*)?$")
-                    if (!text.lines().all { validLine.matches(it.trimEnd('\r')) }) {
-                        Store.message = "Isi cadangan tidak valid; pengaturan tidak diubah"
-                        return@thread
-                    }
-                    val b64 = Base64.encodeToString(text.replace("\r", "").toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
-                    val result = Root.sh("mkdir -p ${Ps.DATA} && printf '%s' '$b64' | base64 -d > ${Ps.DATA}/restore.in && sh ${Ps.MOD}/bin/ps.sh restore")
-                    val summary = result.out.lines().firstOrNull { it.startsWith("RESTORE|") }
-                    Store.showText("Pemulihan pengaturan terenkripsi", if (result.ok) summary ?: result.out else "Gagal: ${result.out.take(180)}")
-                    Store.refresh(ctx)
+                    Ps.restoreConfig(ctx, text, "Pemulihan pengaturan terenkripsi", "Isi cadangan tidak valid; pengaturan tidak diubah", parseSummary = false, failTake = 180)
                 } catch (e: Exception) {
                     Store.message = "Sandi salah atau berkas cadangan rusak"
                 }

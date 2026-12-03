@@ -64,9 +64,9 @@ fun HealthCard() {
     val overlay = (c["live_hosts"]?.toIntOrNull() ?: 0) > 0
     SectionCard("Kesehatan modul", "Versi modul, status aktif, boot gagal, dan konflik", collapsible = true, startOpen = disabled || tries > 0 || (bindh && overlay)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatTile(label = "versi modul", value = c["mod_version"] ?: "?", modifier = Modifier.weight(1f))
-            StatTile(label = "status", value = if (disabled) "Mati" else "Aktif", modifier = Modifier.weight(1f))
-            StatTile(label = "boot gagal", value = tries.toString(), modifier = Modifier.weight(1f))
+            StatTile(label = "versi modul", value = c["mod_version"] ?: "?", modifier = Modifier.weight(1f), flat = true)
+            StatTile(label = "status", value = if (disabled) "Mati" else "Aktif", modifier = Modifier.weight(1f), flat = true)
+            StatTile(label = "boot gagal", value = tries.toString(), modifier = Modifier.weight(1f), flat = true)
         }
         if (disabled) {
             InfoNote("Modul sedang dinonaktifkan. Periksa pengaman boot atau modul hosts lain yang mengambil alih /system/etc/hosts.", true)
@@ -102,7 +102,7 @@ fun HostsCard() {
         busy = true
         thread {
             val r = Ps.run(args)
-            Store.message = if (r.ok) success else "Gagal: ${r.out.take(120)}"
+            Store.message = if (r.ok) success else "Gagal: ${humanizeError(r.out)}"
             busy = false
             reload()
             Store.refresh(Store.appCtx)
@@ -113,9 +113,9 @@ fun HostsCard() {
     SectionCard("Daftar pemblokir (hosts)", "Perbarui, ringkasan, whitelist, blacklist, dan sumber", collapsible = true) {
         val updated = summary["updated"]?.toLongOrNull()
         Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatTile(label = "domain sumber", value = summary["remote"] ?: "—", modifier = Modifier.weight(1f))
-            StatTile(label = "blacklist", value = summary["blacklist"] ?: "—", modifier = Modifier.weight(1f))
-            StatTile(label = "whitelist", value = summary["whitelist"] ?: "—", modifier = Modifier.weight(1f))
+            StatTile(label = "domain sumber", value = summary["remote"] ?: "—", modifier = Modifier.weight(1f), flat = true)
+            StatTile(label = "blacklist", value = summary["blacklist"] ?: "—", modifier = Modifier.weight(1f), flat = true)
+            StatTile(label = "whitelist", value = summary["whitelist"] ?: "—", modifier = Modifier.weight(1f), flat = true)
         }
         Text("Diperbarui: ${updated?.let { fmtTime(it) } ?: "belum pernah"} · hosts aktif: ${summary["live"] ?: "—"} · dibangun: ${summary["built"] ?: "—"}",
             style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp))

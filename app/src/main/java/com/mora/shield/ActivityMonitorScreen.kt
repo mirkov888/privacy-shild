@@ -44,7 +44,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 
 private enum class MonitorSection(val label: String) {
-    DASHBOARD("Dashboard"), APPS("App Monitor"), TIMELINE("Timeline"), NETWORK("Network"), SECURITY("Security")
+    DASHBOARD("Ringkasan"), APPS("Aplikasi"), TIMELINE("Linimasa"), NETWORK("Jaringan"), SECURITY("Keamanan")
 }
 
 private data class MonitorAppRow(
@@ -77,28 +77,39 @@ private data class MonitorSnapshot(
 @Composable
 fun ActivityMonitorScreen(initialSection: String = "DASHBOARD") {
     val context = androidx.compose.ui.platform.LocalContext.current
-    var section by remember { mutableStateOf(MonitorSection.values().firstOrNull { it.name == initialSection } ?: MonitorSection.DASHBOARD) }
+    var section by remember { mutableStateOf(MonitorSection.entries.firstOrNull { it.name == initialSection } ?: MonitorSection.DASHBOARD) }
     var query by remember { mutableStateOf("") }
     var snapshot by remember { mutableStateOf(MonitorSnapshot()) }
     var loading by remember { mutableStateOf(true) }
 
     LaunchedEffect(Unit) {
         MoraCore.initialize(context.applicationContext)
+        var tick = 0
         while (true) {
-            val next = withContext(Dispatchers.IO) { loadMonitorSnapshot(context.applicationContext) }
-            snapshot = next
-            loading = false
+            if (tick % 3 == 0) {
+                // Refresh berat tiap 30 detik: daftar aplikasi, per-UID, audit izin, perintah root.
+                snapshot = withContext(Dispatchers.IO) { loadMonitorSnapshot(context.applicationContext) }
+                loading = false
+            } else {
+                // Refresh ringan tiap 10 detik: total TrafficStats saja.
+                snapshot = snapshot.copy(
+                    totalRx = TrafficStats.getTotalRxBytes(),
+                    totalTx = TrafficStats.getTotalTxBytes(),
+                    updatedAt = System.currentTimeMillis()
+                )
+            }
+            tick++
             delay(10_000)
         }
     }
 
     Column(Modifier.fillMaxSize()) {
-        PageIntro("Monitor", "Pantau aktivitas aplikasi, jaringan, dan sinyal keamanan perangkat.")
+        PageIntro("Monitor", "Pantau aktivitas aplikasi, jaringan, dan sinyal keamanan perangkat.", modifier = Modifier.padding(horizontal = 16.dp))
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            MonitorSection.values().forEach { item ->
+            MonitorSection.entries.forEach { item ->
                 FilterChip(selected = section == item, onClick = { section = item }, label = { Text(item.label) })
             }
         }
@@ -137,7 +148,7 @@ fun ActivityMonitorScreen(initialSection: String = "DASHBOARD") {
                                 },
                                 style = MaterialTheme.typography.bodySmall
                             )
-                            Text("${if (app.system) "Aplikasi sistem" else "Aplikasi pengguna"} · UID ${app.uid} · ${app.eventCount} event", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("${if (app.system) "Aplikasi sistem" else "Aplikasi pengguna"} · UID ${app.uid} · ${app.eventCount} kejadian", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text("Lalu lintas sejak boot: ↓ ${formatBytes(app.rxBytes)}  ↑ ${formatBytes(app.txBytes)}", style = MaterialTheme.typography.bodySmall)
                         }
                     }
@@ -164,7 +175,7 @@ private suspend fun loadMonitorSnapshot(context: Context): MonitorSnapshot {
         val registry = registered.associateBy { it.packageName }
         val eventCounts = events.flatMap { listOf(it.affectedPackage, it.sourcePackage) }
             .filter { it.isNotBlank() }.groupingBy { it }.eachCount()
-        val apps = pm.getInstalledApplications(PackageManager.MATCH_ALL).map { info ->
+        val apps = installedUserApps(context, PackageManager.MATCH_ALL, includeSystem = true).map { info ->
             val registeredApp = registry[info.packageName]
             val policy = policies[info.packageName]
             val rx = TrafficStats.getUidRxBytes(info.uid)
@@ -232,9 +243,9 @@ private fun DashboardMonitor(data: MonitorSnapshot, loading: Boolean) {
             MoraCard {
                 Text("Kesehatan perangkat", fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MonitorStat("CPU", data.device.cpuPercent?.let { "$it%" } ?: "N/A", Modifier.weight(1f))
-                    MonitorStat("RAM", data.device.ramPercent?.let { "$it%" } ?: "N/A", Modifier.weight(1f))
-                    MonitorStat("Baterai", data.device.batteryPercent?.let { "$it%" } ?: "N/A", Modifier.weight(1f))
+                    MonitorStat("CPU", data.device.cpuPercent?.let { "$it%" } ?: "N/A", Modifier.weight(1f), flat = true)
+                    MonitorStat("RAM", data.device.ramPercent?.let { "$it%" } ?: "N/A", Modifier.weight(1f), flat = true)
+                    MonitorStat("Baterai", data.device.batteryPercent?.let { "$it%" } ?: "N/A", Modifier.weight(1f), flat = true)
                 }
                 Text("RAM: ${formatBytes(data.device.ramUsedBytes)} / ${formatBytes(data.device.ramTotalBytes)}", style = MaterialTheme.typography.bodySmall)
                 Text("Penyimpanan: ${formatBytes(data.device.storageAvailableBytes)} tersedia dari ${formatBytes(data.device.storageTotalBytes)}", style = MaterialTheme.typography.bodySmall)
@@ -252,35 +263,35 @@ private fun DashboardMonitor(data: MonitorSnapshot, loading: Boolean) {
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MonitorStat("Event 24 jam", recent.toString(), Modifier.weight(1f))
+                MonitorStat("Kejadian 24 jam", recent.toString(), Modifier.weight(1f))
                 MonitorStat("Peringatan tinggi", alerts.toString(), Modifier.weight(1f))
             }
         }
         item {
             MoraCard {
                 Text("Mora Core", fontWeight = FontWeight.SemiBold)
-                Text("${data.overview.registeredApps} aplikasi terdaftar · ${data.overview.connectedApps} terhubung · ${data.overview.storedEvents} event tersimpan")
+                Text("${data.overview.registeredApps} aplikasi terdaftar · ${data.overview.connectedApps} terhubung · ${data.overview.storedEvents} kejadian tersimpan")
                 Text("${data.overview.pendingCommands} perintah menunggu", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         item {
             MoraCard {
                 Text("Lalu lintas jaringan sejak boot", fontWeight = FontWeight.SemiBold)
-                Text("Download: ${formatBytes(data.totalRx)}")
-                Text("Upload: ${formatBytes(data.totalTx)}")
+                Text("Unduh: ${formatBytes(data.totalRx)}")
+                Text("Unggah: ${formatBytes(data.totalTx)}")
                 Text("Angka berasal dari TrafficStats Android; bukan laju real-time.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         item { SectionHeader("Aktivitas terbaru") }
         items(data.events.take(6), key = { it.eventId }) { event -> EventCard(event) }
-        if (data.events.isEmpty()) item { EmptyHint("Belum ada event yang diterima Mora Core. Aplikasi harus mengirim event melalui Connector atau sumber pemantauan Shield.") }
-        item { Text("Diperbarui: ${if (data.updatedAt == 0L) "belum tersedia" else fmtTime(data.updatedAt / 1000)} · refresh otomatis 10 detik", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        if (data.events.isEmpty()) item { EmptyHint("Belum ada kejadian yang diterima Mora Core. Aplikasi harus mengirim kejadian melalui Connector atau sumber pemantauan Shield.") }
+        item { Text("Diperbarui: ${if (data.updatedAt == 0L) "belum tersedia" else fmtTime(data.updatedAt / 1000)} · muat ulang otomatis 10 detik", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
 
 @Composable
-private fun MonitorStat(label: String, value: String, modifier: Modifier = Modifier) {
-    StatTile(label, value, modifier)
+private fun MonitorStat(label: String, value: String, modifier: Modifier = Modifier, flat: Boolean = false) {
+    StatTile(label, value, modifier, flat = flat)
 }
 
 @Composable
@@ -319,7 +330,7 @@ private fun NetworkMonitor(data: MonitorSnapshot) {
         .sortedByDescending { (it.rxBytes.coerceAtLeast(0L) + it.txBytes.coerceAtLeast(0L)) }
         .take(20)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { SectionHeader("Network Monitor") }
+        item { SectionHeader("Monitor Jaringan") }
         item {
             val daily = com.mora.shield.security.TrafficHistory.dailyDelta(androidx.compose.ui.platform.LocalContext.current)
             Text(daily?.let { "Perkiraan 24 jam dari sampel tersimpan: ↓ ${formatBytes(it.first)}  ↑ ${formatBytes(it.second)}" }
@@ -328,9 +339,9 @@ private fun NetworkMonitor(data: MonitorSnapshot) {
         item {
             MoraCard {
                 Text("Total perangkat sejak boot", fontWeight = FontWeight.SemiBold)
-                Text("Download: ${formatBytes(data.totalRx)}")
-                Text("Upload: ${formatBytes(data.totalTx)}")
-                Text("Counter kumulatif dari Android TrafficStats. Nilai -1 berarti tidak didukung oleh perangkat/ROM.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Unduh: ${formatBytes(data.totalRx)}")
+                Text("Unggah: ${formatBytes(data.totalTx)}")
+                Text("Penghitung kumulatif dari Android TrafficStats. Nilai -1 berarti tidak didukung oleh perangkat/ROM.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         item { SectionHeader("Penggunaan per UID aplikasi") }

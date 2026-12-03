@@ -51,22 +51,26 @@ class EventService : Service() {
     private fun startReader() {
         running = true
         val t = Thread {
+            var backoff = 10000L
             while (running) {
+                var gotLine = false
                 try {
                     val p = ProcessBuilder("su", "-c", "tail -n 0 -F ${Ps.DATA}/events.log")
                         .redirectErrorStream(true).start()
                     proc = p
-                    p.inputStream.bufferedReader().forEachLine { handle(it) }
+                    p.inputStream.bufferedReader().forEachLine { gotLine = true; handle(it) }
                     p.waitFor()
                 } catch (e: Exception) {
                     // coba lagi setelah jeda
                 }
+                if (gotLine) backoff = 10000L
                 if (running) {
                     try {
-                        Thread.sleep(10000)
+                        Thread.sleep(backoff)
                     } catch (e: InterruptedException) {
                         return@Thread
                     }
+                    backoff = minOf(backoff * 2, 60000L)
                 }
             }
         }
@@ -126,6 +130,10 @@ class EventService : Service() {
         val last = lastShown[key] ?: 0L
         if (now - last < 120000L) return
         lastShown[key] = now
+        if (lastShown.size > 200) {
+            val excess = lastShown.size - 200
+            lastShown.entries.sortedBy { it.value }.take(excess).forEach { lastShown.remove(it.key) }
+        }
         Notif.show(this, ev)
     }
 

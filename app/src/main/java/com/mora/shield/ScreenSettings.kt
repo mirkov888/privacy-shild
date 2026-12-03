@@ -4,20 +4,28 @@ package com.mora.shield
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.clip
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -30,10 +38,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asImageBitmap
-import android.graphics.BitmapFactory
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -49,6 +59,73 @@ private val ACTS_ALL = listOf("reboot" to "Reboot terkunci", "poweroff" to "Mati
 private val WIPE_WARN =
     "HAPUS DATA tidak bisa dibatalkan setelah hitung mundur 60 detik selesai. Tetap butuh persetujuan terpisah dan mode uji harus dimatikan. " +
         "Hitung mundur batal bila HP dibuka atau file /sdcard/PS_off dibuat. Pilih hanya bila kamu paham risikonya."
+
+@Composable
+private fun ThemeSettingsCard() {
+    val ctx = LocalContext.current
+    ThemePrefs.load(ctx)
+    SectionCard("Tema", "Mode terang/gelap, warna aksen, dan warna dinamis dari wallpaper.") {
+        Text("Mode tampilan", style = MaterialTheme.typography.labelLarge)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(ThemePrefs.MODE_SYSTEM to "Sistem", ThemePrefs.MODE_LIGHT to "Terang", ThemePrefs.MODE_DARK to "Gelap")
+                .forEach { (mode, label) ->
+                    FilterChip(
+                        selected = ThemePrefs.mode == mode,
+                        onClick = {
+                            ThemePrefs.mode = mode
+                            ThemePrefs.save(ctx)
+                        },
+                        label = { Text(label) }
+                    )
+                }
+        }
+        Text("Warna aksen", style = MaterialTheme.typography.labelLarge)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ACCENTS.forEachIndexed { index, accent ->
+                val selected = ThemePrefs.accent == index
+                Box(
+                    Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(accent.swatch)
+                        .border(
+                            width = if (selected) 3.dp else 1.dp,
+                            color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outlineVariant,
+                            shape = CircleShape
+                        )
+                        .clickable {
+                            ThemePrefs.accent = index
+                            ThemePrefs.save(ctx)
+                        }
+                )
+            }
+        }
+        Text(
+            "Aksen aktif: " + ACCENTS[ThemePrefs.accent.coerceIn(0, ACCENTS.lastIndex)].name,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Warna dinamis (Material You)", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    if (Build.VERSION.SDK_INT >= 31) "Warna mengikuti wallpaper. Mengabaikan warna aksen di atas."
+                    else "Butuh Android 12 atau lebih baru.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Switch(
+                checked = ThemePrefs.dynamicColor,
+                enabled = Build.VERSION.SDK_INT >= 31,
+                onCheckedChange = {
+                    ThemePrefs.dynamicColor = it
+                    ThemePrefs.save(ctx)
+                }
+            )
+        }
+    }
+}
 
 @Composable
 private fun BannerSettingsCard() {
@@ -81,22 +158,8 @@ private fun BannerSettingsCard() {
             Text("Pilih salah satu dari " + files.size + " gambar:", 
                 style = MaterialTheme.typography.labelLarge)
             files.forEachIndexed { index, file ->
-                val bitmap = remember(file.absolutePath, file.lastModified()) { BitmapFactory.decodeFile(file.absolutePath) }
-                Row(
-                    Modifier.fillMaxWidth().padding(vertical = 5.dp)
-                        .clickable { BannerStore.select(ctx, index + 1) },
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (bitmap != null) Image(bitmap.asImageBitmap(), contentDescription = "Banner " + (index + 1),
-                        modifier = Modifier.width(112.dp).height(64.dp).padding(end = 10.dp), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-                    Column(Modifier.weight(1f)) {
-                        Text("Banner " + (index + 1), style = MaterialTheme.typography.bodyMedium)
-                        Text(file.name, style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                    }
-                    if (BannerStore.selectedIndex == index + 1) {
-                        Text("AKTIF", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
-                    }
+                BannerFileRow(file, index, selected = BannerStore.selectedIndex == index + 1) {
+                    BannerStore.select(ctx, index + 1)
                 }
             }
         } else {
@@ -108,6 +171,29 @@ private fun BannerSettingsCard() {
 }
 
 @Composable
+private fun BannerFileRow(file: java.io.File, index: Int, selected: Boolean, onSelect: () -> Unit) {
+    val bitmap by produceState<android.graphics.Bitmap?>(initialValue = null, file.absolutePath, file.lastModified()) {
+        value = withContext(Dispatchers.IO) { BannerStore.decodeSampled(file, 256) }
+    }
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 5.dp)
+            .clickable { onSelect() },
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (bitmap != null) Image(bitmap!!.asImageBitmap(), contentDescription = "Banner " + (index + 1),
+            modifier = Modifier.width(112.dp).height(64.dp).padding(end = 10.dp), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+        Column(Modifier.weight(1f)) {
+            Text("Banner " + (index + 1), style = MaterialTheme.typography.bodyMedium)
+            Text(file.name, style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        }
+        if (selected) {
+            Text("AKTIF", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
+        }
+    }
+}
+
+@Composable
 fun SettingsScreen() {
     val ctx = LocalContext.current
     Column(
@@ -115,6 +201,7 @@ fun SettingsScreen() {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         PageIntro("Pengaturan", "Atur perlindungan privasi dan perilaku sistem dari satu tempat.")
+        ThemeSettingsCard()
         BannerSettingsCard()
         if (Store.installed) PolicyProfilesCard()
         if (!Store.installed) {
@@ -496,7 +583,7 @@ fun MultiRow(title: String, key: String, options: List<Pair<String, String>>, de
     var open by remember { mutableStateOf(false) }
     var sel by remember { mutableStateOf(cur) }
     Row(
-        Modifier.fillMaxWidth().clickableRow { sel = cur; open = true }.padding(vertical = 10.dp),
+        Modifier.fillMaxWidth().clickableRow { sel = cur; open = true }.heightIn(min = 48.dp).padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         RowText(title, null, Modifier.weight(1f))
@@ -539,7 +626,7 @@ fun TorAppsRow() {
     var open by remember { mutableStateOf(false) }
     var sel by remember { mutableStateOf(cur) }
     Row(
-        Modifier.fillMaxWidth().clickableRow { sel = cur; open = true }.padding(vertical = 10.dp),
+        Modifier.fillMaxWidth().clickableRow { sel = cur; open = true }.heightIn(min = 48.dp).padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         RowText("Aplikasi lewat Tor", null, Modifier.weight(1f))
@@ -603,7 +690,7 @@ fun AppPickRow(title: String, key: String, emptyLabel: String) {
     var open by remember { mutableStateOf(false) }
     var sel by remember { mutableStateOf(cur) }
     Row(
-        Modifier.fillMaxWidth().clickableRow { sel = cur; open = true }.padding(vertical = 10.dp),
+        Modifier.fillMaxWidth().clickableRow { sel = cur; open = true }.heightIn(min = 48.dp).padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         RowText(title, if (cur.isEmpty()) emptyLabel else null, Modifier.weight(1f))

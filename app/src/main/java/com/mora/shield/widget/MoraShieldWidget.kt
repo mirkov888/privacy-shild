@@ -46,7 +46,7 @@ class MoraShieldWidget : AppWidgetProvider() {
         val views = RemoteViews(context.packageName, R.layout.widget_mora_shield)
         views.setTextViewText(R.id.widget_rx, "↓ ${format(rx)}")
         views.setTextViewText(R.id.widget_tx, "↑ ${format(tx)}")
-        views.setTextViewText(R.id.widget_events, "${events} event / 24 jam")
+        views.setTextViewText(R.id.widget_events, "${events} kejadian / 24 jam")
         views.setTextViewText(R.id.widget_vault_status, "Brankas: $vault")
         val open = Intent(context, MainActivity::class.java)
         val pending = PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)

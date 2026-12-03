@@ -20,14 +20,23 @@ object KernelManager {
         return (v / 1000).toString() + " MHz"
     }
 
-    fun policies(): List<Policy> = POLICY_PATHS.mapNotNull { p ->
-        val g = read("$p/scaling_governor")
-        if (g.isBlank()) null
-        else Policy(
-            p, p.substringAfterLast('/'), g,
-            mhz(read("$p/scaling_cur_freq")), mhz(read("$p/scaling_min_freq")), mhz(read("$p/scaling_max_freq")),
-            read("$p/scaling_available_governors").split(Regex("\\s+")).filter { it.matches(Regex("[A-Za-z0-9_-]+")) }
-        )
+    fun policies(): List<Policy> {
+        // Satu skrip untuk semua policy: path|governor|cur|min|max|available per baris.
+        val script = POLICY_PATHS.joinToString("; ") { p ->
+            "[ -r '$p/scaling_governor' ] && echo \"$p|\$(cat '$p/scaling_governor' 2>/dev/null)|\$(cat '$p/scaling_cur_freq' 2>/dev/null)|\$(cat '$p/scaling_min_freq' 2>/dev/null)|\$(cat '$p/scaling_max_freq' 2>/dev/null)|\$(cat '$p/scaling_available_governors' 2>/dev/null)\""
+        }
+        return Root.sh(script).out.lines().mapNotNull { line ->
+            val f = line.split("|", limit = 6)
+            if (f.size < 6) return@mapNotNull null
+            val p = f[0].trim()
+            val g = f[1].trim()
+            if (p !in POLICY_PATHS || g.isBlank()) null
+            else Policy(
+                p, p.substringAfterLast('/'), g,
+                mhz(f[2].trim()), mhz(f[3].trim()), mhz(f[4].trim()),
+                f[5].trim().split(Regex("\\s+")).filter { it.matches(Regex("[A-Za-z0-9_-]+")) }
+            )
+        }
     }
 
     fun setGovernor(policy: String, value: String): String {
@@ -36,7 +45,7 @@ object KernelManager {
         val available = read("$policy/scaling_available_governors").split(Regex("\\s+"))
         if (value !in available) return "Governor tidak didukung kernel"
         val r = Root.sh("printf '%s' '$value' > '$policy/scaling_governor'")
-        return if (r.ok) "Governor diubah ke $value" else "Gagal: ${r.out}"
+        return if (r.ok) "Governor diubah ke $value" else "Gagal: ${humanizeError(r.out)}"
     }
 
     fun setProfile(name: String): String {
@@ -58,7 +67,7 @@ object KernelManager {
         val path = "${Ps.DATA}/kernel_governors.conf"
         if (!enabled) {
             val r = Root.sh("rm -f '$path'")
-            return if (r.ok) "Pulihkan saat boot dimatikan" else "Gagal menghapus konfigurasi: ${r.out}"
+            return if (r.ok) "Pulihkan saat boot dimatikan" else "Gagal menghapus konfigurasi: ${humanizeError(r.out)}"
         }
         val lines = policies().filter { it.governor.matches(Regex("[A-Za-z0-9_-]+")) }.map { "${it.name}=${it.governor}" }
         if (lines.isEmpty()) return "Tidak ada governor yang bisa disimpan"
@@ -66,7 +75,7 @@ object KernelManager {
             lines.joinToString("\n", postfix = "\n").toByteArray(), android.util.Base64.NO_WRAP
         )
         val r = Root.sh("mkdir -p ${Ps.DATA} && printf '%s' '$data' | base64 -d > '$path' && chmod 600 '$path'")
-        return if (r.ok) "Disimpan untuk ${lines.size} policy CPU" else "Gagal menyimpan: ${r.out}"
+        return if (r.ok) "Disimpan untuk ${lines.size} policy CPU" else "Gagal menyimpan: ${humanizeError(r.out)}"
     }
 
     fun applyOnBootEnabled(): Boolean = Root.sh("[ -s ${Ps.DATA}/kernel_governors.conf ]").ok

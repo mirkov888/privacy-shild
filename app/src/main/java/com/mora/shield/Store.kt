@@ -1,7 +1,6 @@
 package com.mora.shield
 
 import android.content.Context
-import android.content.pm.ApplicationInfo
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -53,6 +52,12 @@ object Store {
     var textDialogTitle by mutableStateOf("")
     var textDialogBody by mutableStateOf("")
     var textDialogOpen by mutableStateOf(false)
+    var pendingExplain by mutableStateOf<String?>(null)
+    var requestedTab by mutableStateOf<Int?>(null)
+    var pendingWebUiDir by mutableStateOf<String?>(null)
+    var pendingWebUiId by mutableStateOf<String?>(null)
+    var pendingWebUiName by mutableStateOf<String?>(null)
+    var pendingWebUiInfo by mutableStateOf<String?>(null)
     var lastSync by mutableStateOf(0L)
     lateinit var appCtx: Context
     var lastRev = ""
@@ -115,9 +120,19 @@ object Store {
         textDialogOpen = true
     }
 
-    fun refresh(ctx: Context) {
+    @Volatile private var lastRefreshAt = 0L
+
+    /**
+     * Muat ulang data dari modul. Dengan [force] = false (jalur onResume), refresh dilewati
+     * bila refresh terakhir < 30 detik lalu. Pemanggil setelah aksi pengguna memakai default
+     * force = true agar data selalu segar.
+     */
+    fun refresh(ctx: Context, force: Boolean = true) {
         val app = ctx.applicationContext
         appCtx = app
+        val now = System.currentTimeMillis()
+        if (!force && now - lastRefreshAt < 30_000L) return
+        lastRefreshAt = now
         thread {
             val ok = Root.available()
             rootOk = ok
@@ -147,8 +162,7 @@ object Store {
         val tor = (st["tor_apps"] ?: "").split(",").filter { it.isNotBlank() }.toSet()
         val newApps = Root.sh("cat ${Ps.DATA}/na_block 2>/dev/null").out.lines().filter { it.isNotBlank() }.toSet()
         val list = ArrayList<AppItem>()
-        for (ai in pm.getInstalledApplications(0)) {
-            if (ai.flags and ApplicationInfo.FLAG_SYSTEM != 0) continue
+        for (ai in installedUserApps(ctx)) {
             if (ai.packageName == ctx.packageName) continue
             val label = pm.getApplicationLabel(ai).toString()
             val icon: ImageBitmap? = try {
@@ -178,7 +192,7 @@ object Store {
             message = when {
                 pending -> "Penonaktifan dijadwalkan. Lihat daftar tertunda."
                 r.ok -> "Disimpan"
-                else -> "Gagal: " + r.out.take(140)
+                else -> "Gagal: " + humanizeError(r.out)
             }
             done(r.ok)
         }
@@ -189,7 +203,7 @@ object Store {
             busy = true
             val r = Ps.run(args)
             busy = false
-            message = if (r.ok) okMsg else "Gagal: " + r.out.take(140)
+            message = if (r.ok) okMsg else "Gagal: " + humanizeError(r.out)
             done(r.out)
         }
     }
@@ -236,7 +250,7 @@ object Store {
             busy = true
             val r = Ps.run("selftest")
             busy = false
-            if (!r.ok) { message = "Uji sistem gagal: " + r.out.take(120); return@thread }
+            if (!r.ok) { message = "Uji sistem gagal: " + humanizeError(r.out); return@thread }
             val rows = ArrayList<TestRow>()
             var sum = ""
             for (l in r.out.lines()) {
@@ -254,7 +268,7 @@ object Store {
             busy = true
             val r = Ps.run("sus")
             busy = false
-            if (!r.ok) { message = "Pemeriksaan gagal: " + r.out.take(120); return@thread }
+            if (!r.ok) { message = "Pemeriksaan gagal: " + humanizeError(r.out); return@thread }
             val rows = ArrayList<SusRow>()
             for (l in r.out.lines()) {
                 val p = l.split("|")
@@ -266,9 +280,10 @@ object Store {
     }
 
     fun fwSet(pkg: String, mode: String) {
+        if (!Ps.safe(pkg)) return
         thread {
             val r = Ps.run("fwset $pkg $mode")
-            message = if (r.ok) "Firewall diperbarui" else "Gagal: " + r.out.take(120)
+            message = if (r.ok) "Firewall diperbarui" else "Gagal: " + humanizeError(r.out)
             if (r.ok) refresh(appCtx)
         }
     }

@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Bundle
 
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 
@@ -52,6 +53,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 
 import androidx.compose.ui.Modifier
@@ -111,7 +113,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         if (Store.appLock && android.os.SystemClock.elapsedRealtime() - Store.lastPause > 30000L) Store.unlocked = false
 
-        Store.refresh(applicationContext)
+        Store.refresh(applicationContext, force = false)
         Store.startPolling(applicationContext)
     }
 
@@ -133,8 +135,19 @@ fun MoraApp() {
         return
     }
 
-    var selectedTab by remember {
+    var selectedTab by rememberSaveable {
         mutableIntStateOf(0)
+    }
+
+    // Sub-layar (indeks >= 4) dibuka dari "Lainnya" (3): Back kembali ke sana, bukan keluar aplikasi.
+    BackHandler(enabled = selectedTab >= 4) { selectedTab = 3 }
+
+    // Navigasi programatik (mis. tombol "Jelaskan AI" dari Terminal).
+    LaunchedEffect(Store.requestedTab) {
+        Store.requestedTab?.let {
+            selectedTab = it
+            Store.requestedTab = null
+        }
     }
 
     val snackbarHostState = remember {
@@ -165,11 +178,15 @@ fun MoraApp() {
         8 -> "Terminal"
         11 -> "Integrasi Modul v3.8"
         12 -> "Kontrol aplikasi"
-        13 -> "Per-App Location Control"
-        14 -> "Per-App Device Identity"
-        15 -> "Per-App Permission & Sensor Control"
+        13 -> "Lokasi per Aplikasi"
+        14 -> "Identitas Perangkat per Aplikasi"
+        15 -> "Kontrol Izin & Sensor per Aplikasi"
         16 -> "Mora Identity Studio"
         17 -> "Jaringan & WiFi"
+        18 -> "Asisten AI"
+        19 -> "Mora Audio"
+        20 -> "Manajer Modul"
+        21 -> "WebUI Modul"
         9 -> "Keamanan & Privasi"
         10 -> "Statistik Jaringan"
         else -> "Lainnya"
@@ -183,18 +200,21 @@ fun MoraApp() {
         topBar = {
             TopAppBar(
 
+                // Pada sub-layar (>= 4) judul dikosongkan agar PageIntro menjadi satu-satunya judul.
                 title = {
-                    Column {
-                        Text(
-                            text = "Mora Shield",
-                            fontWeight = FontWeight.Bold
-                        )
+                    if (selectedTab < 4) {
+                        Column {
+                            Text(
+                                text = "Mora Shield",
+                                fontWeight = FontWeight.Bold
+                            )
 
-                        Text(
-                            text = pageTitle,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                            Text(
+                                text = pageTitle,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 },
 
@@ -292,6 +312,10 @@ fun MoraApp() {
                         15 -> PerAppPrivacyScreen()
                         16 -> IdentityStudioScreen()
                         17 -> NetworkToolsScreen()
+                        18 -> AiAssistantScreen()
+                        19 -> MoraAudioScreen()
+                        20 -> ModuleManagerScreen()
+                        21 -> ModuleWebUiScreen()
                         9 -> ActivityMonitorScreen(initialSection = "SECURITY")
                         10 -> ActivityMonitorScreen(initialSection = "NETWORK")
                     }

@@ -3,6 +3,7 @@ package com.mora.shield.security
 import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.pm.PackageManager
+import com.mora.shield.installedUserApps
 
 object PermissionAudit {
     private val sensitive = listOf(
@@ -27,7 +28,7 @@ object PermissionAudit {
             usage.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, now - 90L * 24 * 60 * 60 * 1000, now)
                 .associate { it.packageName to it.lastTimeUsed }
         }.getOrDefault(emptyMap())
-        return pm.getInstalledApplications(PackageManager.MATCH_ALL).mapNotNull { app ->
+        return installedUserApps(context, PackageManager.MATCH_ALL, includeSystem = true).mapNotNull { app ->
             val granted = sensitive.filter { permission ->
                 runCatching { pm.checkPermission(permission, app.packageName) == PackageManager.PERMISSION_GRANTED &&
                     pm.getPackageInfo(app.packageName, PackageManager.GET_PERMISSIONS).requestedPermissions?.contains(permission) == true

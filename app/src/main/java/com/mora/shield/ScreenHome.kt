@@ -23,8 +23,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -39,7 +42,7 @@ import androidx.compose.ui.unit.sp
 
 @Composable
 fun HomeScreen() {
-    val s = Store.stats()
+    val s = remember(Store.events, Store.apps, Store.cfg) { Store.stats() }
     val bannerContext = LocalContext.current
     LaunchedEffect(bannerContext) { BannerStore.load(bannerContext) }
     var confirmLock by remember { mutableStateOf(false) }
@@ -142,10 +145,14 @@ fun StatusCard() {
 fun Hero(score: Int) {
     val bg = MaterialTheme.colorScheme.background
     Box(Modifier.fillMaxWidth().height(210.dp)) {
-        val customBanner = BannerStore.bitmap(LocalContext.current)
-        if (customBanner != null) {
+        val bannerCtx = LocalContext.current
+        val customBanner by produceState<android.graphics.Bitmap?>(initialValue = null, BannerStore.selectedIndex) {
+            value = withContext(Dispatchers.IO) { BannerStore.bitmap(bannerCtx) }
+        }
+        val bannerBitmap = customBanner
+        if (bannerBitmap != null) {
             Image(
-                bitmap = customBanner.asImageBitmap(), contentDescription = "Banner Mora Shield",
+                bitmap = bannerBitmap.asImageBitmap(), contentDescription = "Banner Mora Shield",
                 modifier = Modifier.fillMaxWidth().height(210.dp), contentScale = ContentScale.Crop, alpha = 0.62f
             )
         } else {
@@ -156,7 +163,7 @@ fun Hero(score: Int) {
         }
         Box(
             Modifier.fillMaxWidth().height(210.dp).background(
-                Brush.verticalGradient(listOf(Color.Transparent, bg.copy(alpha = 0.55f), bg))
+                Brush.verticalGradient(listOf(Color.Transparent, bg.copy(alpha = 0.75f), bg))
             )
         )
         Row(
@@ -164,7 +171,7 @@ fun Hero(score: Int) {
             verticalAlignment = Alignment.Bottom
         ) {
             Column(Modifier.weight(1f)) {
-                Text("MORA SHIELD", fontWeight = FontWeight.Black, fontSize = 26.sp, letterSpacing = 3.sp, color = MaterialTheme.colorScheme.onBackground)
+                Text("MORA SHIELD", style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp), color = MaterialTheme.colorScheme.onBackground)
                 Text(
                     when {
                         Store.rootOk != true || !Store.installed -> "Belum terhubung ke modul"
@@ -274,7 +281,7 @@ fun SituationCard() {
 @Composable
 fun WeeklyCard() {
     val ctx = LocalContext.current
-    val rows = Store.weekly()
+    val rows = remember(Store.events, Store.apps) { Store.weekly() }
     MoraCard {
         SectionHeader("Laporan 7 hari", "Dibanding 7 hari sebelumnya (dari kejadian yang tersimpan)")
         if (rows.isEmpty()) {

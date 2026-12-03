@@ -28,20 +28,33 @@ object MoraCore {
 
     fun initialize(context: Context) {
         if (database != null || !initializationStarted.compareAndSet(false, true)) return
-        synchronized(lock) {
-            if (database != null) return
-            val appContext = context.applicationContext
-            this.appContext = appContext
-            val db = Room.databaseBuilder(
-                appContext,
-                MoraCoreDatabase::class.java,
-                "mora_core.db"
-            ).build()
-            database = db
-            registry = AppRegistry(appContext, db.coreDao())
-            eventHub = EventHub(db.coreDao())
-            policyEngine = PolicyEngine(db.coreDao())
-            commandRouter = CommandRouter(db.coreDao(), policyEngine!!)
+        try {
+            synchronized(lock) {
+                if (database != null) return
+                val appContext = context.applicationContext
+                this.appContext = appContext
+                val db = Room.databaseBuilder(
+                    appContext,
+                    MoraCoreDatabase::class.java,
+                    "mora_core.db"
+                ).build()
+                database = db
+                registry = AppRegistry(appContext, db.coreDao())
+                eventHub = EventHub(db.coreDao())
+                policyEngine = PolicyEngine(db.coreDao())
+                commandRouter = CommandRouter(db.coreDao(), policyEngine!!)
+            }
+        } catch (e: Exception) {
+            // Gagal membangun Room: reset flag dan state parsial agar initialize() bisa dicoba lagi.
+            synchronized(lock) {
+                database = null
+                registry = null
+                eventHub = null
+                policyEngine = null
+                commandRouter = null
+            }
+            initializationStarted.set(false)
+            throw e
         }
         scope.launch {
             runCatching { registryOrThrow().seedKnownApps() }
@@ -169,31 +182,35 @@ object MoraCore {
         if (inserted) appContext?.let { com.mora.shield.security.LocalRulesEngine.evaluate(it, event) }
     }
 
+    private fun shieldEventToMoraEvent(event: Ps.Ev): MoraEvent {
+        val severity = when (event.type.uppercase()) {
+            "MIC", "CAM", "LOC", "CONTACTS", "SMS", "CALLLOG" -> EventSeverity.MEDIUM
+            "NETBIG" -> EventSeverity.LOW
+            else -> EventSeverity.INFO
+        }
+        val stableId = listOf(
+            "shield",
+            event.ts.toString(),
+            event.type,
+            event.pkg,
+            event.detail.hashCode().toString()
+        ).joinToString(":")
+        return MoraEvent(
+            eventId = stableId,
+            sourcePackage = "com.mora.shield",
+            eventType = event.type.ifBlank { "SHIELD_EVENT" },
+            title = "Aktivitas " + event.type.ifBlank { "Shield" },
+            affectedPackage = event.pkg,
+            detail = event.detail,
+            severity = severity,
+            occurredAtMs = event.ts * 1000L
+        )
+    }
+
     fun publishShieldEvent(event: Ps.Ev) {
         if (!isInitialized()) return
         scope.launch {
-            val severity = when (event.type.uppercase()) {
-                "MIC", "CAM", "LOC", "CONTACTS", "SMS", "CALLLOG" -> EventSeverity.MEDIUM
-                "NETBIG" -> EventSeverity.LOW
-                else -> EventSeverity.INFO
-            }
-            val stableId = listOf(
-                "shield",
-                event.ts.toString(),
-                event.type,
-                event.pkg,
-                event.detail.hashCode().toString()
-            ).joinToString(":")
-            val moraEvent = MoraEvent(
-                eventId = stableId,
-                sourcePackage = "com.mora.shield",
-                eventType = event.type.ifBlank { "SHIELD_EVENT" },
-                title = "Aktivitas " + event.type.ifBlank { "Shield" },
-                affectedPackage = event.pkg,
-                detail = event.detail,
-                severity = severity,
-                occurredAtMs = event.ts * 1000L
-            )
+            val moraEvent = shieldEventToMoraEvent(event)
             val inserted = eventHubOrThrow().publish(moraEvent)
             if (inserted) appContext?.let { com.mora.shield.security.LocalRulesEngine.evaluate(it, moraEvent) }
         }
@@ -202,6 +219,11 @@ object MoraCore {
     fun ingestShieldEvents(events: List<Ps.Ev>) {
         if (!isInitialized()) return
         // Ps.events() returns newest-first; reverse to keep insert order deterministic.
-        events.asReversed().forEach(::publishShieldEvent)
+        val batch = events.asReversed().map(::shieldEventToMoraEvent)
+        scope.launch {
+            val inserted = eventHubOrThrow().publishAll(batch)
+            val ctx = appContext ?: return@launch
+            inserted.forEach { com.mora.shield.security.LocalRulesEngine.evaluate(ctx, it) }
+        }
     }
 }

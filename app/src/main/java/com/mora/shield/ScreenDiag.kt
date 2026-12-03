@@ -2,8 +2,6 @@
 
 package com.mora.shield
 
-import android.content.Context
-import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
@@ -91,7 +89,7 @@ fun BackupCard() {
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         if (uri != null) thread {
             val r = Ps.run("backup")
-            if (!r.ok) { Store.message = "Cadangan gagal: " + r.out.take(100); return@thread }
+            if (!r.ok) { Store.message = "Cadangan gagal: " + humanizeError(r.out); return@thread }
             try {
                 ctx.contentResolver.openOutputStream(uri)?.use { it.write(r.out.toByteArray()) }
                 Store.message = "Cadangan disimpan"
@@ -106,14 +104,7 @@ fun BackupCard() {
                 val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
                 if (bytes.isEmpty() || bytes.size > 20000) { Store.message = "Berkas kosong atau terlalu besar"; return@thread }
                 val text = String(bytes, Charsets.UTF_8)
-                val ok = Regex("^(#.*|[A-Za-z0-9_]+=[A-Za-z0-9._,:/-]*)?$")
-                if (!text.lines().all { ok.matches(it.trimEnd('\r')) }) { Store.message = "Bukan berkas cadangan Mora Shield"; return@thread }
-                val b64 = Base64.encodeToString(text.replace("\r", "").toByteArray(), Base64.NO_WRAP)
-                val r = Root.sh("mkdir -p ${Ps.DATA} && printf '%s' '$b64' | base64 -d > ${Ps.DATA}/restore.in && sh ${Ps.MOD}/bin/ps.sh restore")
-                Store.showText("Hasil pemulihan", if (r.ok) r.out.lines().firstOrNull { it.startsWith("RESTORE|") }?.let {
-                    val p = it.split("|"); "${p.getOrNull(1)} pengaturan dipulihkan, ${p.getOrNull(2)} gagal, ${p.getOrNull(3)} dilewati (PIN, persetujuan hapus data, perlindungan terkunci, dan mode uji tidak ikut dipulihkan)."
-                } ?: r.out else "Gagal: " + r.out.take(200))
-                Store.refresh(ctx)
+                Ps.restoreConfig(ctx, text, "Hasil pemulihan", "Bukan berkas cadangan Mora Shield", parseSummary = true, failTake = 200)
             } catch (e: Exception) {
                 Store.message = "Gagal membaca berkas"
             }

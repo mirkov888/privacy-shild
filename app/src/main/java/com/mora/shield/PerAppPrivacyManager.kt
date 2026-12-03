@@ -2,7 +2,6 @@ package com.mora.shield
 
 import android.content.Context
 import android.content.Intent
-import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.content.pm.PackageInfo
 import com.mora.shield.Root
@@ -94,9 +93,7 @@ object PerAppPrivacyManager {
     fun listApps(context: Context): List<Phase15App> {
         val pm = context.packageManager
         val protected = protectedTargets(context)
-        @Suppress("DEPRECATION")
-        return pm.getInstalledApplications(0)
-            .filter { it.flags and ApplicationInfo.FLAG_SYSTEM == 0 }
+        return installedUserApps(context)
             .filter { isSafePackage(it.packageName) && it.packageName !in protected }
             .map {
                 Phase15App(it.packageName, runCatching { pm.getApplicationLabel(it).toString() }.getOrDefault(it.packageName))

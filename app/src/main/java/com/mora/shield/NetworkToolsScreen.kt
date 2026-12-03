@@ -48,7 +48,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -105,8 +107,6 @@ private fun bandLabel(frequencyMhz: Int): String = when {
     else -> "$frequencyMhz MHz"
 }
 
-private fun shellQuote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
-
 // ---------- Tes kecepatan aktif (server publik Cloudflare) ----------
 
 private fun openConn(url: String): HttpURLConnection {
@@ -117,17 +117,19 @@ private fun openConn(url: String): HttpURLConnection {
     return conn
 }
 
-/** Ping HTTP: 5 permintaan kecil, ambil median (ms). */
+/** Ping HTTP: 5 permintaan kecil, ambil median (ms) dari sampel yang berhasil. */
 private fun measurePingMs(): Long {
     val samples = mutableListOf<Long>()
     repeat(5) {
-        val start = System.nanoTime()
-        val conn = openConn("https://speed.cloudflare.com/__down?bytes=0")
-        try {
-            conn.inputStream.use { it.readBytes() }
-            samples += (System.nanoTime() - start) / 1_000_000
-        } finally {
-            conn.disconnect()
+        runCatching {
+            val start = System.nanoTime()
+            val conn = openConn("https://speed.cloudflare.com/__down?bytes=0")
+            try {
+                conn.inputStream.use { it.readBytes() }
+                samples += (System.nanoTime() - start) / 1_000_000
+            } finally {
+                conn.disconnect()
+            }
         }
     }
     if (samples.isEmpty()) throw IOException("Ping gagal")
@@ -136,7 +138,7 @@ private fun measurePingMs(): Long {
 }
 
 /** Download uji; [onProgress] dipanggil berkala dengan (byteTerbaca, detikBerjalan). Mengembalikan Mbps. */
-private fun measureDownloadMbps(onProgress: (Long, Double) -> Unit): Double {
+private suspend fun measureDownloadMbps(onProgress: (Long, Double) -> Unit): Double {
     val targetBytes = 25_000_000L
     val maxSeconds = 15.0
     val urls = listOf(
@@ -154,6 +156,7 @@ private fun measureDownloadMbps(onProgress: (Long, Double) -> Unit): Double {
                 val start = System.nanoTime()
                 var lastReport = start
                 while (true) {
+                    currentCoroutineContext().ensureActive()
                     val read = input.read(buffer)
                     if (read < 0) break
                     total += read
@@ -179,7 +182,7 @@ private fun measureDownloadMbps(onProgress: (Long, Double) -> Unit): Double {
 }
 
 /** Upload uji 10 MB ke endpoint Cloudflare. Mengembalikan Mbps. */
-private fun measureUploadMbps(onProgress: (Long, Double) -> Unit): Double {
+private suspend fun measureUploadMbps(onProgress: (Long, Double) -> Unit): Double {
     val totalBytes = 10_000_000
     val payload = ByteArray(64 * 1024)
     val conn = openConn("https://speed.cloudflare.com/__up")
@@ -193,6 +196,7 @@ private fun measureUploadMbps(onProgress: (Long, Double) -> Unit): Double {
         var lastReport = start
         conn.outputStream.use { out ->
             while (sent < totalBytes) {
+                currentCoroutineContext().ensureActive()
                 val chunk = minOf(payload.size, totalBytes - sent)
                 out.write(payload, 0, chunk)
                 sent += chunk
@@ -273,13 +277,14 @@ private fun readScanResults(context: Context): List<ScanEntry> {
         .sortedByDescending { it.levelDbm }
 }
 
+// Format `cmd wifi list-networks`: "Network Id  SSID  Security type"
+private val SAVED_NETWORK_REGEX = Regex("""^(\d+)\s+(.+?)\s+(open|owe|wep|wpa|wpa2|wpa3|wpa2-wpa3|wpa3-enterprise|wpa2-enterprise|sae|psk|eap\S*)\s*$""", RegexOption.IGNORE_CASE)
+
 private fun parseSavedNetworks(output: String): List<SavedNetwork> {
     val out = mutableListOf<SavedNetwork>()
     output.lineSequence().forEach { raw ->
         val line = raw.trim()
-        // Format `cmd wifi list-networks`: "Network Id  SSID  Security type"
-        val match = Regex("""^(\d+)\s+(.+?)\s+(open|owe|wep|wpa|wpa2|wpa3|wpa2-wpa3|wpa3-enterprise|wpa2-enterprise|sae|psk|eap\S*)\s*$""", RegexOption.IGNORE_CASE)
-            .find(line)
+        val match = SAVED_NETWORK_REGEX.find(line)
         if (match != null) {
             out += SavedNetwork(match.groupValues[1], match.groupValues[2].trim(), match.groupValues[3].uppercase())
         }
@@ -301,6 +306,15 @@ private fun SpeedReadout(label: String, bps: Long, color: Color, modifier: Modif
             Text(unit, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Text(mbpsOf(bps), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun LegendItem(label: String, color: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Canvas(Modifier.width(14.dp).height(4.dp)) { drawRect(color) }
+        Spacer(Modifier.width(4.dp))
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -373,7 +387,7 @@ fun NetworkToolsScreen() {
         busy = true
         scope.launch {
             val result = withContext(Dispatchers.IO) { Root.sh(script) }
-            status = if (result.ok) "$label berhasil." else "$label gagal: ${result.out.take(200).ifBlank { "kode ${result.code}" }}"
+            status = if (result.ok) "$label berhasil." else "$label gagal: ${humanizeError(result.out.ifBlank { "kode ${result.code}" })}"
             busy = false
             after?.invoke()
         }
@@ -443,12 +457,16 @@ fun NetworkToolsScreen() {
                     )
                 } else {
                     Row(Modifier.fillMaxWidth()) {
-                        SpeedReadout("↓ Download", downBps, MaterialTheme.colorScheme.primary, Modifier.weight(1f))
-                        SpeedReadout("↑ Upload", upBps, MaterialTheme.colorScheme.tertiary, Modifier.weight(1f))
+                        SpeedReadout("Unduh", downBps, MaterialTheme.colorScheme.primary, Modifier.weight(1f))
+                        SpeedReadout("Unggah", upBps, MaterialTheme.colorScheme.tertiary, Modifier.weight(1f))
                     }
                     if (history.size >= 2) {
                         val downColor = MaterialTheme.colorScheme.primary
                         val upColor = MaterialTheme.colorScheme.tertiary
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            LegendItem("Unduh", downColor)
+                            LegendItem("Unggah", upColor)
+                        }
                         Canvas(Modifier.fillMaxWidth().height(56.dp)) {
                             val maxValue = (history.maxOf { maxOf(it.first, it.second) }).coerceAtLeast(1L).toFloat()
                             val stepX = size.width / (history.size - 1).toFloat()
@@ -479,9 +497,9 @@ fun NetworkToolsScreen() {
             MoraCard {
                 Text("Tes kecepatan", fontWeight = FontWeight.SemiBold)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StatTile("Ping (ms)", testPingMs?.toString() ?: "—", Modifier.weight(1f))
-                    StatTile("Download (Mbps)", testDownMbps?.let { String.format(Locale.US, "%.1f", it) } ?: "—", Modifier.weight(1f))
-                    StatTile("Upload (Mbps)", testUpMbps?.let { String.format(Locale.US, "%.1f", it) } ?: "—", Modifier.weight(1f))
+                    StatTile("Ping (ms)", testPingMs?.toString() ?: "—", Modifier.weight(1f), flat = true)
+                    StatTile("Unduh (Mbps)", testDownMbps?.let { String.format(Locale.US, "%.1f", it) } ?: "—", Modifier.weight(1f), flat = true)
+                    StatTile("Unggah (Mbps)", testUpMbps?.let { String.format(Locale.US, "%.1f", it) } ?: "—", Modifier.weight(1f), flat = true)
                 }
                 Button(
                     enabled = !testRunning,
@@ -666,7 +684,7 @@ fun NetworkToolsScreen() {
                                 if (entry.security == "Terbuka") {
                                     runRoot(
                                         "Menyambung ke ${entry.ssid}",
-                                        "cmd wifi connect-network ${shellQuote(entry.ssid)} open 2>&1"
+                                        "cmd wifi connect-network ${Root.quote(entry.ssid)} open 2>&1"
                                     ) { refreshSaved() }
                                 } else {
                                     connectPassword = ""
@@ -734,7 +752,7 @@ fun NetworkToolsScreen() {
                                 }
                                 runRoot(
                                     "Menyambung ke ${net.ssid}",
-                                    "cmd wifi connect-network ${shellQuote(net.ssid)} $sec 2>&1"
+                                    "cmd wifi connect-network ${Root.quote(net.ssid)} $sec 2>&1"
                                 )
                             }
                         ) { Text("Sambung") }
@@ -788,7 +806,7 @@ fun NetworkToolsScreen() {
                         connectTarget = null
                         runRoot(
                             "Menyambung ke $ssid",
-                            "cmd wifi connect-network ${shellQuote(ssid)} $sec ${shellQuote(pass)} 2>&1"
+                            "cmd wifi connect-network ${Root.quote(ssid)} $sec ${Root.quote(pass)} 2>&1"
                         ) { refreshSaved() }
                     }
                 ) { Text("Sambung") }

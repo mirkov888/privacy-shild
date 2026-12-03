@@ -7,31 +7,62 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBox
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AddCircle
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Create
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Face
+import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
-private data class MoreEntry(val title: String, val subtitle: String, val symbol: String, val route: Int)
+private data class MoreEntry(val title: String, val subtitle: String, val icon: ImageVector, val route: Int)
 
 @Composable
 fun MoreScreen(onSelect: (Int) -> Unit) {
-    val entries = listOf(
-        MoreEntry("Terminal", "Shell Android dan perintah root dalam halaman khusus", "⌁", 8),
-        MoreEntry("Pengaturan", "Preferensi aplikasi, keamanan, dan konfigurasi modul", "⚙", 4),
-        MoreEntry("Mora Core", "App Registry, konektor, kebijakan aplikasi, dan audit perintah", "◈", 5),
-        MoreEntry("Keamanan & Privasi", "Deteksi risiko jaringan, audit izin, sembunyikan/pulihkan aplikasi, dan ekspor laporan", "🛡", 9),
-        MoreEntry("Statistik Jaringan", "Riwayat penggunaan data total dan per aplikasi", "⇅", 10),
-        MoreEntry("Jaringan & WiFi", "Kecepatan real-time, info koneksi WiFi/Ethernet, dan pengaturan WiFi", "≋", 17),
-        MoreEntry("Integrasi Modul v3.8", "Pengawas jaringan, audit izin, trafik, brankas, dan profil border/home", "◉", 11),
-        MoreEntry("Kontrol aplikasi", "Bekukan dan aktifkan kembali aplikasi pihak ketiga secara individual", "◫", 12),
-        MoreEntry("Per-App Location", "Profil lokasi statis, random, radius, dan interval untuk tiap aplikasi", "⌖", 13),
-        MoreEntry("Per-App Device Identity", "Profil kompatibilitas Manufacturer, Brand, Model, Device, dan Product per aplikasi", "◉", 14),
-        MoreEntry("Mora Identity Studio", "Katalog profil Android, iOS, Windows, macOS, Linux dan pengujian User-Agent", "◎", 16),
-        MoreEntry("Per-App Permission & Sensor Control", "Izin sensitif, clipboard, sensor, aktivitas latar, dan firewall per aplikasi", "⛨", 15),
-        MoreEntry("Alat", "Diagnostik, pemantauan layar, Kernel Manager, dan utilitas", "⌘", 6)
+    val groups = listOf(
+        "Jaringan" to listOf(
+            MoreEntry("Statistik Jaringan", "Riwayat penggunaan data total dan per aplikasi", Icons.Filled.DateRange, 10),
+            MoreEntry("Jaringan & WiFi", "Kecepatan real-time, info koneksi WiFi/Ethernet, dan pengaturan WiFi", Icons.Filled.Share, 17)
+        ),
+        "Identitas" to listOf(
+            MoreEntry("Lokasi per Aplikasi", "Profil lokasi statis, acak, radius, dan interval untuk tiap aplikasi", Icons.Filled.LocationOn, 13),
+            MoreEntry("Identitas Perangkat per Aplikasi", "Profil kompatibilitas Manufacturer, Brand, Model, Device, dan Product per aplikasi", Icons.Filled.AccountBox, 14),
+            MoreEntry("Mora Identity Studio", "Katalog profil Android, iOS, Windows, macOS, Linux dan pengujian User-Agent", Icons.Filled.Face, 16),
+            MoreEntry("Kontrol Izin & Sensor per Aplikasi", "Izin sensitif, clipboard, sensor, aktivitas latar, dan firewall per aplikasi", Icons.Filled.CheckCircle, 15)
+        ),
+        "Sistem" to listOf(
+            MoreEntry("Terminal", "Shell Android dan perintah root dalam halaman khusus", Icons.Filled.Build, 8),
+            MoreEntry("Mora Core", "Registri aplikasi, konektor, kebijakan aplikasi, dan audit perintah", Icons.Filled.Star, 5),
+            MoreEntry("Keamanan & Privasi", "Deteksi risiko jaringan, audit izin, sembunyikan/pulihkan aplikasi, dan ekspor laporan", Icons.Filled.Lock, 9),
+            MoreEntry("Integrasi Modul v3.8", "Pengawas jaringan, audit izin, trafik, brankas, dan profil border/home", Icons.Filled.AddCircle, 11),
+            MoreEntry("Kontrol aplikasi", "Bekukan dan aktifkan kembali aplikasi pihak ketiga secara individual", Icons.Filled.Menu, 12),
+            MoreEntry("Manajer Modul", "Pasang, aktifkan, nonaktifkan, dan hapus modul KernelSU/Magisk/APatch", Icons.Filled.Add, 20),
+            MoreEntry("Alat", "Diagnostik, pemantauan layar, Kernel Manager, dan utilitas", Icons.Filled.List, 6)
+        ),
+        "Audio" to listOf(
+            MoreEntry("Mora Audio", "Kontrol modul Mora Audio Suite: mode dengar, bass, AutoEQ, codec, convolver", Icons.Filled.PlayArrow, 19)
+        ),
+        "Umum" to listOf(
+            MoreEntry("Asisten AI", "Terjemah, penjelasan, dan chat dengan Gemini (kunci API sendiri)", Icons.Filled.Create, 18),
+            MoreEntry("Pengaturan", "Preferensi aplikasi, keamanan, dan konfigurasi modul", Icons.Filled.Settings, 4)
+        )
     )
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -44,8 +75,11 @@ fun MoreScreen(onSelect: (Int) -> Unit) {
                 Text("Fitur lanjutan dipisahkan agar navigasi utama tetap ringkas.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        items(entries, key = { it.route }) { entry ->
-            NavRow(entry.symbol, entry.title, entry.subtitle) { onSelect(entry.route) }
+        groups.forEach { (groupTitle, entries) ->
+            item(key = "header-$groupTitle") { SectionHeader(groupTitle) }
+            items(entries, key = { it.route }) { entry ->
+                NavRow(entry.icon, entry.title, entry.subtitle) { onSelect(entry.route) }
+            }
         }
     }
 }
