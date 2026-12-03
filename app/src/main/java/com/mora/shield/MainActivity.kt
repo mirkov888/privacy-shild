@@ -189,6 +189,8 @@ fun MoraApp() {
         21 -> "WebUI Modul"
         22 -> "Pusat Sistem"
         23 -> "Sistem Kedua (DSU)"
+        24 -> "Flash & Recovery"
+        25 -> "Fastboot via OTG"
         9 -> "Keamanan & Privasi"
         10 -> "Statistik Jaringan"
         else -> "Lainnya"
@@ -320,6 +322,8 @@ fun MoraApp() {
                         21 -> ModuleWebUiScreen()
                         22 -> SystemCenterScreen()
                         23 -> DsuScreen()
+                        24 -> FlashScreen()
+                        25 -> FastbootHostScreen()
                         9 -> ActivityMonitorScreen(initialSection = "SECURITY")
                         10 -> ActivityMonitorScreen(initialSection = "NETWORK")
                     }

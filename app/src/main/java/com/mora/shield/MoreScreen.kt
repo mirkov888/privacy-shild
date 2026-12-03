@@ -57,6 +57,8 @@ fun MoreScreen(onSelect: (Int) -> Unit) {
             MoreEntry("Manajer Modul", "Pasang, aktifkan, nonaktifkan, dan hapus modul KernelSU/Magisk/APatch", Icons.Filled.Add, 20),
             MoreEntry("Pusat Sistem", "Baterai/thermal, editor properti, service init, backup konfigurasi root", Icons.Filled.Info, 22),
             MoreEntry("Sistem Kedua (DSU)", "Coba GSI/custom ROM lain tanpa menghapus ROM utama + pengecek virtualisasi", Icons.Filled.Star, 23),
+            MoreEntry("Flash & Recovery", "Flash image ke partisi HP ini, backup partisi, pasang zip lewat recovery, menu reboot", Icons.Filled.Build, 24),
+            MoreEntry("Fastboot via OTG", "Flash HP lain lewat kabel OTG dalam mode fastboot (gaya Bugjaeger)", Icons.Filled.Share, 25),
             MoreEntry("Alat", "Diagnostik, pemantauan layar, Kernel Manager, dan utilitas", Icons.Filled.List, 6)
         ),
         "Audio" to listOf(
