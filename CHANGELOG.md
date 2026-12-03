@@ -6,6 +6,7 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/) dan [S
 ## [Unreleased]
 
 ### Ditambahkan
+- **Asisten AI dua mode (Lokal Chat)**: Mode API dengan penyedia Gemini / Claude (Anthropic) / OpenAI-compatible (kunci pengguna, streaming SSE) dan Mode Lokal dengan mesin llama.cpp on-device (Llamatik) — katalog GGUF (SmolLM2 360M, Qwen2.5 0.5B/1.5B, Llama 3.2 1B/3B) + impor `.gguf`, cek RAM, streaming dengan kursor berkedip, blok kode + Salin, statistik per jawaban, telemetri RAM/konteks, panel parameter, riwayat chat per hari + pencarian. Kotlin dinaikkan ke 2.1.21 (syarat metadata Llamatik); APK kini arm64-v8a saja.
 - **Kernel & Performa**: governor + frekuensi min/maks CPU per cluster, tuning GPU (KGSL), ZRAM (ukuran + algoritma), parameter VM, kontrol refresh rate, profil Hemat/Seimbang/Performa, terapkan saat boot via `/data/adb/service.d`.
 - **Game Space**: deteksi game otomatis + tambah manual, main dengan profil Performa, pemulihan Seimbang.
 - **Log Sistem**: penampil logcat/dmesg dengan filter kata kunci, salin, simpan ke `/sdcard/MoraBackup`, bersihkan logcat.

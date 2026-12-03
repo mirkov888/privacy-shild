@@ -16,6 +16,10 @@ android {
         versionCode = 27
         versionName = "3.10.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Mesin AI lokal (Llamatik/llama.cpp) hanya untuk arm64 agar APK tidak membengkak.
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+        }
     }
 
     buildFeatures {
@@ -86,6 +90,9 @@ dependencies {
     implementation("androidx.room:room-runtime:2.6.1")
     implementation("androidx.room:room-ktx:2.6.1")
     kapt("androidx.room:room-compiler:2.6.1")
+
+    // Mesin AI lokal on-device (llama.cpp via Llamatik, model GGUF).
+    implementation("com.llamatik:library:1.10.1")
     testImplementation("junit:junit:4.13.2")
     // Use the real JSON-java implementation in JVM tests instead of Android SDK JSON stubs.
     testImplementation("org.json:json:20260814")

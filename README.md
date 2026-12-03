@@ -40,7 +40,7 @@ Suite root & privasi untuk Android: anti-tracking, kontrol aplikasi dan modul, j
 - **Mora Audio** — kontrol penuh modul Mora Audio Suite: mode dengar, BassBoost, AutoEQ 28 model headphone, convolver IRS, codec Bluetooth, spektrum live, statistik mendengarkan persisten.
 
 ### AI
-- **Asisten AI** — terjemah, penjelasan, dan chat berbasis Gemini dengan kunci API sendiri (tersimpan lokal di perangkat, tidak pernah tertanam di APK).
+- **Asisten AI (Lokal Chat)** — satu layar chat dua mode: **Mode API** (Gemini, Claude/Anthropic, atau OpenAI-compatible seperti OpenRouter/DeepSeek — kunci API sendiri, tersimpan lokal, tidak pernah tertanam di APK) dan **Mode Lokal** (model GGUF berjalan 100% offline di HP via llama.cpp: katalog model siap unduh + impor `.gguf`, cek RAM, streaming, telemetri, statistik per jawaban, panel parameter, riwayat per hari). Tab Terjemah & Jelaskan tetap memakai Gemini.
 
 ### Flash, Sistem Kedua & Linux
 - **Sistem Kedua (DSU)** — pasang GSI sebagai sistem kedua tanpa menghapus ROM utama, plus pengecek virtualisasi (KVM/Gunyah/AVF).
