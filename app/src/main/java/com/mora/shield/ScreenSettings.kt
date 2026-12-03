@@ -2,10 +2,8 @@
 
 package com.mora.shield
 
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -204,7 +202,6 @@ fun SettingsScreen() {
     ) {
         PageIntro("Pengaturan", "Atur perlindungan privasi dan perilaku sistem dari satu tempat.")
         ThemeSettingsCard()
-        LauncherIconCard()
         BannerSettingsCard()
         if (Store.installed) PolicyProfilesCard()
         if (!Store.installed) {
@@ -724,78 +721,3 @@ fun AppPickRow(title: String, key: String, emptyLabel: String) {
     }
 }
 
-private data class LauncherIconOption(
-    val alias: String,
-    val name: String,
-    val description: String,
-    val drawable: Int
-)
-
-private val LAUNCHER_ICON_OPTIONS = listOf(
-    LauncherIconOption(".LauncherIconDefault", "Mora Shield (bawaan)", "Ikon bawaan Mora Shield", R.mipmap.ic_launcher),
-    LauncherIconOption(".LauncherIconBlue", "Blue Shield", "Perisai biru berlapis", R.drawable.ic_launcher_variant_1),
-    LauncherIconOption(".LauncherIconCat", "Privacy Cat", "Maskot kucing Mora", R.drawable.ic_launcher_variant_2),
-    LauncherIconOption(".LauncherIconGear", "Gear Shield", "Roda gigi biru-ungu", R.drawable.ic_launcher_variant_3),
-    LauncherIconOption(".LauncherIconCyan", "Cyan Shield", "Perisai cyan", R.drawable.ic_launcher_variant_4)
-)
-
-private fun detectActiveLauncherIcon(pm: PackageManager, packageName: String): Int {
-    val index = LAUNCHER_ICON_OPTIONS.indexOfFirst { option ->
-        try {
-            pm.getComponentEnabledSetting(ComponentName(packageName, packageName + option.alias)) ==
-                PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-        } catch (_: Throwable) {
-            false
-        }
-    }
-    return if (index < 0) 0 else index
-}
-
-/** Pilihan ikon launcher (digabung dari Mora System Manager). */
-@Composable
-private fun LauncherIconCard() {
-    val ctx = LocalContext.current
-    var selected by remember { mutableStateOf(detectActiveLauncherIcon(ctx.packageManager, ctx.packageName)) }
-    var message by remember { mutableStateOf<String?>(null) }
-    MoraCard {
-        SectionHeader("Ikon Launcher", "Ganti ikon Mora Shield di layar utama.")
-        LAUNCHER_ICON_OPTIONS.forEachIndexed { index, option ->
-            Row(
-                Modifier.fillMaxWidth().clickable {
-                    try {
-                        val pm = ctx.packageManager
-                        LAUNCHER_ICON_OPTIONS.forEachIndexed { i, o ->
-                            pm.setComponentEnabledSetting(
-                                ComponentName(ctx.packageName, ctx.packageName + o.alias),
-                                if (i == index) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-                                else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-                                PackageManager.DONT_KILL_APP
-                            )
-                        }
-                        selected = index
-                        message = "Ikon diganti ke ${option.name}. Jika launcher masih menampilkan ikon lama, tunggu sebentar atau segarkan layar utama."
-                    } catch (t: Throwable) {
-                        message = "Gagal mengganti ikon: ${t.message ?: "kesalahan tidak diketahui"}"
-                    }
-                }.padding(vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
-            ) {
-                Image(
-                    painter = androidx.compose.ui.res.painterResource(option.drawable),
-                    contentDescription = option.name,
-                    modifier = Modifier.size(52.dp)
-                )
-                Column(Modifier.weight(1f)) {
-                    Text(option.name, style = MaterialTheme.typography.titleSmall)
-                    Text(option.description, style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                androidx.compose.material3.RadioButton(selected = selected == index, onClick = null)
-            }
-        }
-        message?.let {
-            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-        }
-    }
-}
