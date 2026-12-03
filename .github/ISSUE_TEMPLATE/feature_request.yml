@@ -1,0 +1,41 @@
+name: Usulan Fitur
+description: Usulkan fitur baru atau peningkatan untuk Mora Shield
+title: "[Fitur] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: masalah
+    attributes:
+      label: Masalah yang ingin diselesaikan
+      description: Jelaskan kebutuhan atau kesulitan yang kamu alami sekarang
+      placeholder: "Saya kesulitan ... karena ..."
+    validations:
+      required: true
+  - type: textarea
+    id: solusi
+    attributes:
+      label: Solusi yang diusulkan
+      description: Bagaimana fitur ini bekerja dari sudut pandang pengguna?
+      placeholder: "Tambahkan tombol/menu ... yang ..."
+    validations:
+      required: true
+  - type: textarea
+    id: alternatif
+    attributes:
+      label: Alternatif yang sudah dicoba
+      description: Cara lain yang sudah kamu coba dan kenapa kurang cocok (opsional)
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area fitur
+      options:
+        - Privasi & Keamanan
+        - Jaringan
+        - Sistem & Root
+        - Audio
+        - AI
+        - Flash / DSU / Linux
+        - Tampilan / UX
+        - Lainnya
+    validations:
+      required: true

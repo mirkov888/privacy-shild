@@ -1,0 +1,78 @@
+name: Laporan Bug
+description: Laporkan bug atau perilaku yang tidak semestinya di Mora Shield
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Terima kasih sudah melaporkan! Isi selengkap mungkin supaya bug cepat ditemukan.
+  - type: input
+    id: versi
+    attributes:
+      label: Versi Mora Shield
+      placeholder: "mis. 3.10.0 (build Actions #530)"
+    validations:
+      required: true
+  - type: input
+    id: perangkat
+    attributes:
+      label: Perangkat & ROM
+      placeholder: "mis. Redmi Note 12 Pro 4G (sweet2), LineageOS 21 / Android 14"
+    validations:
+      required: true
+  - type: dropdown
+    id: root
+    attributes:
+      label: Metode root
+      options:
+        - KernelSU / KernelSU Next
+        - Magisk
+        - APatch
+        - Tanpa root
+    validations:
+      required: true
+  - type: dropdown
+    id: layar
+    attributes:
+      label: Layar/fitur terkait
+      options:
+        - Beranda / Monitor
+        - Kontrol Aplikasi
+        - Jaringan & WiFi
+        - Mora Audio
+        - Manajer Modul / WebUI
+        - Pusat Sistem
+        - Sistem Kedua (DSU)
+        - Flash & Recovery
+        - Fastboot via OTG
+        - Linux (chroot)
+        - Asisten AI
+        - Terminal
+        - Lainnya
+    validations:
+      required: true
+  - type: textarea
+    id: langkah
+    attributes:
+      label: Langkah reproduksi
+      description: Langkah demi langkah sampai bug muncul
+      placeholder: |
+        1. Buka ...
+        2. Ketuk ...
+        3. Terjadi ...
+    validations:
+      required: true
+  - type: textarea
+    id: harapan
+    attributes:
+      label: Perilaku yang diharapkan
+      placeholder: Apa yang seharusnya terjadi?
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log / tangkapan layar
+      description: Tempel log (logcat atau log di dalam aplikasi) dan/atau lampirkan tangkapan layar
+      render: shell

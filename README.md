@@ -78,7 +78,7 @@ Inti Rust (Mora Rust Core) diambil dari repo `mirkov888/mora-rust-android` pada 
 
 ## Dokumen pengembangan
 
-Catatan per fase pengembangan tersedia di root repo (`PHASE*.md`) dan folder [`docs/`](docs/), termasuk [integrasi konektor](INTEGRATION.md) dan [roadmap](ROADMAP-PHASE13-16.md).
+Catatan per fase pengembangan tersedia di folder [`docs/`](docs/), termasuk [integrasi konektor](INTEGRATION.md) dan [roadmap](ROADMAP-PHASE13-16.md). Riwayat perubahan tercatat di [CHANGELOG.md](CHANGELOG.md); panduan kontribusi ada di [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Lisensi
 

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Laporkan celah keamanan (privat)
+    url: https://github.com/mirkov888/privacy-shild/security/advisories/new
+    about: Untuk celah keamanan, gunakan jalur privat ini — jangan buka issue publik.
+  - name: Panduan kontribusi
+    url: https://github.com/mirkov888/privacy-shild/blob/main/CONTRIBUTING.md
+    about: Baca dulu sebelum mengirim Pull Request.
