@@ -1,91 +1,89 @@
-# Mora Shield — Phase 3 Integrated Patch (Full)
+<p align="center">
+  <img src="assets/banner.svg" alt="Mora Shield" width="100%">
+</p>
 
-Patch untuk repository `mirkov888/privacy-shild`; tidak membuat aplikasi kedua dan tidak mengubah signing key.
+<p align="center">
+  <a href="https://github.com/mirkov888/privacy-shild/actions/workflows/build.yml"><img src="https://github.com/mirkov888/privacy-shild/actions/workflows/build.yml/badge.svg" alt="Build Mora Shield APK"></a>
+  <a href="https://github.com/mirkov888/privacy-shild/actions/workflows/android-build.yml"><img src="https://github.com/mirkov888/privacy-shild/actions/workflows/android-build.yml/badge.svg" alt="Mora Shield Android CI"></a>
+  <img src="https://img.shields.io/badge/versi-3.10.0-e8a33d" alt="Versi 3.10.0">
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/mirkov888/privacy-shild" alt="Lisensi MIT"></a>
+  <img src="https://img.shields.io/badge/Android-8.0%2B-3ddc84" alt="Android 8.0+">
+  <img src="https://img.shields.io/badge/root-KernelSU%20%7C%20Magisk%20%7C%20APatch-orange" alt="Root">
+</p>
+
+# Mora Shield
+
+Suite root & privasi untuk Android: anti-tracking, kontrol aplikasi dan modul, jaringan, audio, asisten AI, sampai alat flash dan Linux chroot — semua dalam satu aplikasi berbahasa Indonesia, dibangun dengan Kotlin + Jetpack Compose (Material 3) dan inti Rust (JNI).
 
 ## Fitur
-1. Tab khusus Mora Core di navigasi utama.
-2. Registry Mora Shield, MoraDownloader, MoraSystemManager.
-3. Status `INTERNAL`, `NOT_INSTALLED`, `INSTALLED`, `CONNECTED`.
-4. Ringkasan Core, timeline aktivitas, status konektor dan command audit.
-5. Kebijakan per aplikasi: master enable, monitoring, remote command access, capability allowlist.
-6. Kontrol Downloader yang sudah ada dan policy UI SystemManager yang sudah ada.
-7. Screen Time harian: screen-on dan standby.
-8. Terminal lokal dengan mode shell atau root manual.
-9. Roadmap update app dan modul.
 
-## Batas keamanan
-- Connector command access nonaktif secara default.
-- Hanya capability yang diiklankan connector yang dapat di-allowlist.
-- Semua perintah connector wajib meminta persetujuan pengguna.
-- Tidak ada arbitrary shell command melalui Connector IPC.
-- Terminal lokal bukan remote terminal; mode root tetap meminta izin root manager.
-- Network/background policy tidak diklaim sebagai OS-level enforcement sebelum worker mengimplementasikan handler.
-- Screen Time menghitung total layar aktif/standby, bukan per-app usage.
+### Privasi & Keamanan
+- **Monitor & Keamanan** — pantau aktivitas aplikasi, deteksi risiko jaringan, audit izin, ekspor laporan.
+- **Lokasi per Aplikasi** — profil lokasi statis, acak, radius, dan interval untuk tiap aplikasi.
+- **Identitas Perangkat per Aplikasi** — profil Manufacturer/Brand/Model/Device/Product per aplikasi.
+- **Kontrol Izin & Sensor per Aplikasi** — izin sensitif, clipboard, sensor, aktivitas latar, firewall per aplikasi.
+- **Mora Identity Studio** — katalog profil Android/iOS/Windows/macOS/Linux dan pengujian User-Agent.
+- **Mora Core** — registri aplikasi ekosistem Mora, konektor, kebijakan per aplikasi, dan audit perintah.
 
-## Instalasi
-Ekstrak ZIP lalu jalankan:
+### Jaringan
+- **Jaringan & WiFi** — kecepatan real-time (termasuk Ethernet via adaptor USB-C RJ45), info koneksi, pengaturan WiFi (nyala/mati, pindai, sambung, lupakan), dan speed test aktif dengan riwayat.
+- **Statistik Jaringan** — riwayat penggunaan data total dan per aplikasi.
+
+### Sistem & Root
+- **Kontrol Aplikasi** — bekukan/aktifkan aplikasi, debloat aplikasi sistem, jadikan aplikasi sistem (dan kembalikan), detail & ekspor inventaris.
+- **Manajer Modul** — pasang, aktifkan, nonaktifkan, hapus modul KernelSU/Magisk/APatch, tombol Action, dan pembuka WebUI modul.
+- **Pusat Sistem** — status baterai/thermal, editor properti (`persist.*`/`debug.*`), pengelola service init, backup/pulihkan konfigurasi root.
+- **Terminal** — shell Android dan perintah root.
+- **Statistik Aplikasi** — waktu layar dan penggunaan per aplikasi.
+
+### Audio
+- **Mora Audio** — kontrol penuh modul Mora Audio Suite: mode dengar, BassBoost, AutoEQ 28 model headphone, convolver IRS, codec Bluetooth, spektrum live, statistik mendengarkan persisten.
+
+### AI
+- **Asisten AI** — terjemah, penjelasan, dan chat berbasis Gemini dengan kunci API sendiri (tersimpan lokal di perangkat, tidak pernah tertanam di APK).
+
+### Flash, Sistem Kedua & Linux
+- **Sistem Kedua (DSU)** — pasang GSI sebagai sistem kedua tanpa menghapus ROM utama, plus pengecek virtualisasi (KVM/Gunyah/AVF).
+- **Flash & Recovery** — flash image (termasuk kernel `boot.img`) ke partisi HP ini lewat root, backup partisi, pasang zip otomatis lewat recovery, menu reboot lengkap.
+- **Fastboot via OTG** — HP ini menjadi host fastboot untuk HP lain lewat kabel OTG: getvar, flash/erase/boot, reboot, unlock/lock bootloader, perintah manual.
+- **Linux (chroot)** — jalankan Debian, Ubuntu, Alpine, atau Arch Linux ARM di HP ini lewat chroot (kecepatan native), lengkap dengan shell, SSH, dan panduan VNC.
+
+## Unduh
+
+APK terbaru dibangun otomatis oleh GitHub Actions pada setiap push ke `main`:
+
+1. Buka tab [Actions](https://github.com/mirkov888/privacy-shild/actions).
+2. Pilih run **Build Mora Shield APK** terbaru yang sukses.
+3. Unduh artifact **Mora-Shield-Phase16-APK** (release, ter-sign) atau **MoraShield-debug-apk** dari workflow Android CI.
+
+> Artifact Actions memiliki masa simpan terbatas. Jika sudah kedaluwarsa, picu ulang workflow atau build dari source.
+
+## Build dari source
+
+Persyaratan: JDK 17, Android SDK (platform 35, build-tools 35).
 
 ```bash
-python3 apply_mora_shield_phase3.py ~/privacy-shild
-cd ~/privacy-shild
-git diff --check
-git diff
-bash ./gradlew :app:assembleDebug --no-daemon
+git clone https://github.com/mirkov888/privacy-shild.git
+cd privacy-shild
+./gradlew :app:assembleRelease
 ```
 
-Installer membuat backup `.phase3.bak` untuk file yang dimodifikasi. Jika file tujuan sudah ada dengan isi berbeda atau source tidak cocok, installer berhenti agar tidak menimpa diam-diam.
+Inti Rust (Mora Rust Core) diambil dari repo `mirkov888/mora-rust-android` pada commit yang dipin di workflow; CI membangun `jniLibs` (arm64-v8a, armeabi-v7a, x86_64) secara otomatis. Untuk build lokal, hasilkan `app/src/main/jniLibs` dari source Rust yang sama terlebih dahulu.
 
-Jika build sukses:
+## Persyaratan
 
-```bash
-git add app/src/main/java/com/mora/shield docs/MORA_SHIELD_APP_MODULE_ROADMAP.md README.md
-git commit -m "Integrate Mora Core Phase 3 control center"
-git push
-```
+- Android 8.0 (API 26) atau lebih baru.
+- Root (KernelSU/Next, Magisk, atau APatch) untuk fitur root; sebagian fitur tetap berfungsi tanpa root.
+- Bootloader unlocked untuk fitur flash/DSU.
 
-## Urutan uji
-1. Build dan install Shield terlebih dahulu.
-2. Pastikan semua APK companion memakai signing certificate release yang sama.
-3. Install dan buka Downloader serta SystemManager.
-4. Buka tab Mora Core; pastikan tiga paket muncul.
-5. Uji `CONNECTED` setelah connector register dan heartbeat.
-6. Force-stop companion; status harus kembali ke `INSTALLED` setelah sesi ditutup/timeout.
-7. Uji event timeline, policy deny-by-default, allowlist, approval dan audit.
-8. Uji screen time dengan layar ON/OFF.
-9. Uji terminal non-root dahulu; aktifkan root hanya untuk perintah yang dipahami.
+## Dokumen pengembangan
 
-**Validasi:** installer lolos syntax check dan smoke-test fixture dua kali (termasuk uji idempotensi). Build Gradle dan pengujian perangkat belum dijalankan; APK belum dinyatakan terverifikasi.
+Catatan per fase pengembangan tersedia di root repo (`PHASE*.md`) dan folder [`docs/`](docs/), termasuk [integrasi konektor](INTEGRATION.md) dan [roadmap](ROADMAP-PHASE13-16.md).
 
+## Lisensi
 
-## Mora Shield Phase 3 Integrated
+[MIT](LICENSE) — bebas dipakai, dimodifikasi, dan disebarluaskan dengan mencantumkan pemberitahuan hak cipta.
 
-- Dedicated Mora Core tab with the three-app registry and exact connection states.
-- Per-app policy master switch, activity monitoring, connector command access and capability allowlist.
-- Central activity timeline, connector overview and command audit.
-- Existing Downloader controls and SystemManager policy UI.
-- Daily screen-on/standby tracking and local terminal in Tools.
-- See `docs/MORA_SHIELD_APP_MODULE_ROADMAP.md` for future app and module updates.
+## Kredit
 
-Connector commands remain deny-by-default and require user approval. Terminal is local to Shield, not exposed through Connector IPC. Network/background policies are not OS-enforced unless the worker implements the corresponding handler.
-
-
-
-## Mora Identity Studio — Phase 1 & 2
-
-The additive Identity Studio introduces a local profile engine and a starter browser compatibility catalogue for Android, iOS/iPadOS, Windows, macOS, and Linux. It preserves the existing Per-App Device Identity feature. See [docs/IDENTITY-STUDIO-PHASE1-2.md](docs/IDENTITY-STUDIO-PHASE1-2.md) for scope and limitations. The selected User-Agent is exposed for opt-in use by Mora-owned WebViews; external browsers and Android system identity are not modified.
-
-
-## Phase 11 — Rust Native Core Integration
-
-- Mora Shield remains the only main application. The Rust Core is compiled as libmora_rust_android.so and loaded from the existing app process through JNI.
-- The JNI-compatible Kotlin object remains in package com.mora.rustandroid, matching the exported JNI symbols from the pinned Rust Core revision.
-- The native engine is exposed in the existing Mora Core tab with API/capability negotiation, a six-module smoke test, an app-scoped security audit, and an app-UID network snapshot.
-- Existing Room-backed Mora Core, Connector authentication, policies, command approval, and event timeline remain intact; the Rust module is an additional native engine, not a replacement for that control plane.
-- CI checks out the pinned Rust Core commit 4613c0bdb3b992e05e62b38287101c07ce8ad512, builds arm64-v8a, armeabi-v7a, and x86_64 with NDK r27c, and packages the resulting native libraries into Mora Shield APKs.
-- The security auditor receives only this app's package metadata and requested/granted permission state. Network counters use Android TrafficStats for the Mora Shield UID only. No other app is scanned, no packet payloads are captured, and no permissions are changed automatically.
-- Local builds must generate app/src/main/jniLibs from the same pinned Rust Core source before running Gradle. CI performs this step automatically.
-
-### Phase 11 validation
-- GitHub Actions must pass Rust native builds, Android unit tests, and APK packaging before the integration is considered CI-verified.
-- Install the generated Mora Shield APK and open Mora Core → Rust Native Engine. Confirm API v9 / capability 0x7ff, run all six module checks, then exercise the app-only audit and UID network snapshot buttons.
-- Keep on-device verification separate from CI/build verification.
+Dikembangkan oleh **Mora** ([mirkov888](https://github.com/mirkov888)).

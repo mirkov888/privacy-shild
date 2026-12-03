@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="320" viewBox="0 0 1280 320">
+  <rect width="1280" height="320" fill="#14171b"/>
+  <rect y="314" width="1280" height="6" fill="#e8a33d"/>
+  <!-- shield emblem -->
+  <g transform="translate(70,60)">
+    <path d="M100 10 L175 38 V105 C175 155 145 190 100 210 C55 190 25 155 25 105 V38 Z" fill="none" stroke="#e8a33d" stroke-width="7"/>
+    <path d="M100 32 L152 52 V104 C152 141 130 168 100 184 C70 168 48 141 48 104 V52 Z" fill="#e8a33d" opacity="0.14"/>
+    <path d="M72 108 L93 130 L130 82" fill="none" stroke="#e8a33d" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <!-- title -->
+  <text x="310" y="145" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="72" font-weight="bold" fill="#f2f4f6">Mora Shield</text>
+  <text x="313" y="190" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="27" fill="#9aa4ae">Privasi · Kontrol · Kebebasan — suite root untuk Android</text>
+  <!-- feature chips -->
+  <g font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="19" fill="#f2f4f6">
+    <rect x="310" y="222" width="150" height="38" rx="19" fill="#1f242b" stroke="#39414c"/>
+    <text x="385" y="247" text-anchor="middle">Anti-tracking</text>
+    <rect x="472" y="222" width="168" height="38" rx="19" fill="#1f242b" stroke="#39414c"/>
+    <text x="556" y="247" text-anchor="middle">Manajer Modul</text>
+    <rect x="652" y="222" width="196" height="38" rx="19" fill="#1f242b" stroke="#39414c"/>
+    <text x="750" y="247" text-anchor="middle">Flash &amp; Fastboot</text>
+    <rect x="860" y="222" width="150" height="38" rx="19" fill="#1f242b" stroke="#39414c"/>
+    <text x="935" y="247" text-anchor="middle">Linux chroot</text>
+    <rect x="1022" y="222" width="132" height="38" rx="19" fill="#1f242b" stroke="#39414c"/>
+    <text x="1088" y="247" text-anchor="middle">Asisten AI</text>
+  </g>
+</svg>
