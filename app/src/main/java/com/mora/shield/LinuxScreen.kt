@@ -1,0 +1,639 @@
+package com.mora.shield
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.zip.GZIPInputStream
+import kotlin.concurrent.thread
+
+// =====================================================
+// Linux (chroot) — jalankan distro Linux sungguhan di
+// atas kernel Android lewat chroot (butuh root). Bukan
+// VM: berbagi kernel, jadi kecepatannya native. Rootfs
+// disimpan di /data/local/mora-linux/<distro>.
+// =====================================================
+
+private const val LINUX_BASE = "/data/local/mora-linux"
+
+private fun rootLongLinux(script: String, timeoutSec: Long = 900): Root.Result = try {
+    val p = ProcessBuilder("su", "-c", script).redirectErrorStream(true).start()
+    var out = ""
+    val reader = thread { out = p.inputStream.bufferedReader().readText().trim() }
+    if (p.waitFor(timeoutSec, java.util.concurrent.TimeUnit.SECONDS)) {
+        reader.join()
+        Root.Result(p.exitValue(), out)
+    } else {
+        p.destroyForcibly()
+        Root.Result(-2, "timeout")
+    }
+} catch (e: Exception) {
+    Root.Result(-1, e.message ?: "su tidak tersedia")
+}
+
+private data class DistroCatalog(val id: String, val name: String, val desc: String, val url: String, val xz: Boolean)
+
+private val CATALOG = listOf(
+    DistroCatalog(
+        "alpine", "Alpine Linux 3.24",
+        "Sangat ringan (±4 MB), cocok untuk server & tools CLI",
+        "https://dl-cdn.alpinelinux.org/alpine/latest-stable/releases/aarch64/alpine-minirootfs-3.24.4-aarch64.tar.gz", false
+    ),
+    DistroCatalog(
+        "ubuntu", "Ubuntu 24.04 LTS",
+        "Ubuntu Base resmi (±29 MB), apt lengkap",
+        "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ubuntu-base-24.04.5-base-arm64.tar.gz", false
+    ),
+    DistroCatalog(
+        "debian", "Debian 12 (bookworm)",
+        "Rootfs proot-distro (.tar.xz — butuh xz/busybox di perangkat)",
+        "https://github.com/termux/proot-distro/releases/download/v4.17.3/debian-bookworm-aarch64-pd-v4.17.3.tar.xz", true
+    ),
+    DistroCatalog(
+        "arch", "Arch Linux ARM",
+        "Rolling release (±790 MB — unduhan besar)",
+        "http://os.archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz", false
+    )
+)
+
+private data class InstalledDistro(val id: String, val name: String, val sizeKb: Long, val mounted: Boolean)
+
+private fun scanInstalled(): List<InstalledDistro> {
+    val script = """
+        for d in $LINUX_BASE/*/; do
+          [ -d "${'$'}d" ] || continue
+          n=${'$'}(basename "${'$'}d")
+          s=${'$'}(du -s "${'$'}d" 2>/dev/null | cut -f1)
+          nm=${'$'}(cat "${'$'}d.mora-distro-name" 2>/dev/null)
+          echo "D|${'$'}n|${'$'}s|${'$'}nm"
+        done
+        grep ' $LINUX_BASE/' /proc/mounts 2>/dev/null | awk '{print "M|" ${'$'}2}'
+    """.trimIndent()
+    val r = Root.sh(script)
+    val mounts = mutableListOf<String>()
+    val distros = mutableListOf<Triple<String, Long, String>>()
+    r.out.lines().forEach { line ->
+        val p = line.trim().split("|")
+        when (p.getOrNull(0)) {
+            "D" -> if (p.size >= 3) distros.add(Triple(p[1], p[2].toLongOrNull() ?: 0L, p.getOrElse(3) { "" }))
+            "M" -> if (p.size >= 2) mounts.add(p[1])
+        }
+    }
+    return distros.map { (id, kb, nm) ->
+        InstalledDistro(
+            id = id,
+            name = nm.ifBlank { id },
+            sizeKb = kb,
+            mounted = mounts.any { it.startsWith("$LINUX_BASE/$id/") }
+        )
+    }
+}
+
+private fun findTar(): String {
+    val script = """
+        if [ -x /data/adb/magisk/busybox ]; then echo "/data/adb/magisk/busybox tar";
+        elif command -v busybox >/dev/null 2>&1; then echo "busybox tar";
+        else echo "tar"; fi
+    """.trimIndent()
+    return Root.sh(script).out.trim().lines().lastOrNull()?.trim().orEmpty().ifBlank { "tar" }
+}
+
+private fun findXz(): String {
+    val script = """
+        if command -v xz >/dev/null 2>&1; then echo "xz";
+        elif [ -x /data/adb/magisk/busybox ] && /data/adb/magisk/busybox --list 2>/dev/null | grep -qx xz; then echo "/data/adb/magisk/busybox xz";
+        elif command -v busybox >/dev/null 2>&1 && busybox --list 2>/dev/null | grep -qx xz; then echo "busybox xz";
+        else echo ""; fi
+    """.trimIndent()
+    return Root.sh(script).out.trim().lines().lastOrNull()?.trim().orEmpty()
+}
+
+private fun mountScript(r: String): String = """
+    mkdir -p $r/proc $r/sys $r/dev $r/dev/pts $r/dev/shm $r/sdcard
+    grep -q ' $r/proc ' /proc/mounts || mount -t proc proc $r/proc 2>/dev/null
+    grep -q ' $r/sys ' /proc/mounts || mount -t sysfs sysfs $r/sys 2>/dev/null
+    grep -q ' $r/dev ' /proc/mounts || mount -o bind /dev $r/dev 2>/dev/null
+    grep -q ' $r/dev/pts ' /proc/mounts || mount -t devpts devpts $r/dev/pts 2>/dev/null
+    grep -q ' $r/dev/shm ' /proc/mounts || mount -t tmpfs tmpfs $r/dev/shm 2>/dev/null
+    grep -q ' $r/sdcard ' /proc/mounts || mount -o bind /sdcard $r/sdcard 2>/dev/null
+    printf 'nameserver 8.8.8.8\nnameserver 1.1.1.1\n' > $r/etc/resolv.conf 2>/dev/null
+    grep -q '^127.0.0.1' $r/etc/hosts 2>/dev/null || echo '127.0.0.1 localhost' >> $r/etc/hosts 2>/dev/null
+    echo done
+""".trimIndent()
+
+private fun unmountScript(r: String): String = """
+    for m in $r/sdcard $r/dev/shm $r/dev/pts $r/dev $r/sys $r/proc; do
+      umount ${'$'}m 2>/dev/null || umount -l ${'$'}m 2>/dev/null
+    done
+    echo done
+""".trimIndent()
+
+private fun downloadFile(url: String, dest: File, progress: (Int) -> Unit): Boolean {
+    var current = url
+    var attempts = 0
+    while (attempts < 6) {
+        attempts++
+        val conn = URL(current).openConnection() as HttpURLConnection
+        conn.instanceFollowRedirects = false
+        conn.setRequestProperty("User-Agent", "MoraShield/1.0")
+        conn.connectTimeout = 30000
+        conn.readTimeout = 120000
+        val code = conn.responseCode
+        if (code in 301..308) {
+            val loc = conn.getHeaderField("Location") ?: return false
+            current = URL(URL(current), loc).toString()
+            conn.disconnect()
+            continue
+        }
+        if (code != 200) {
+            conn.disconnect()
+            return false
+        }
+        val total = conn.contentLengthLong
+        var done = 0L
+        conn.inputStream.use { input ->
+            FileOutputStream(dest).use { out ->
+                val buf = ByteArray(1 shl 16)
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    out.write(buf, 0, n)
+                    done += n
+                    if (total > 0) progress((done * 100 / total).toInt())
+                }
+            }
+        }
+        conn.disconnect()
+        return true
+    }
+    return false
+}
+
+@Composable
+fun LinuxScreen() {
+    val context = LocalContext.current
+    val rootOk by produceState<Boolean?>(initialValue = null) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Root.available() }
+    }
+    var installed by remember { mutableStateOf<List<InstalledDistro>>(emptyList()) }
+    var busy by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf<String?>(null) }
+    var progress by remember { mutableStateOf(-1) }
+    var selected by remember { mutableStateOf<String?>(null) } // id distro terpilih untuk shell
+    var cwd by remember { mutableStateOf("/root") }
+    var cmdInput by remember { mutableStateOf("") }
+    val shellLog = remember { mutableStateListOf<String>() }
+    var sshOn by remember { mutableStateOf(false) }
+    var deviceIp by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf<String?>(null) } // delete:<id>
+    var importUri by remember { mutableStateOf<Uri?>(null) }
+    var importName by remember { mutableStateOf("") }
+    var importId by remember { mutableStateOf("") }
+
+    fun refresh() {
+        if (busy) return
+        busy = true
+        thread {
+            installed = scanInstalled()
+            deviceIp = Root.sh("ip -4 -o addr show scope global 2>/dev/null | awk '{print \$4}' | cut -d/ -f1 | head -n1")
+                .out.trim().lines().lastOrNull()?.trim().orEmpty()
+            sshOn = Root.sh("ss -tln 2>/dev/null | grep -q ':8022 ' && echo 1 || echo 0").out.trim() == "1"
+            busy = false
+        }
+    }
+
+    LaunchedEffect(rootOk) { if (rootOk == true) refresh() }
+
+    val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            importUri = uri
+            val nm = uri.lastPathSegment?.substringAfterLast('/') ?: "rootfs.tar.gz"
+            importName = nm
+            importId = nm.substringBefore('.').replace(Regex("[^A-Za-z0-9_-]"), "-").lowercase().ifBlank { "custom" }
+            status = "Rootfs dipilih: $nm"
+        }
+    }
+
+    fun ensureMounted(id: String): Boolean {
+        val r = "$LINUX_BASE/$id"
+        val chk = Root.sh("grep -q ' $r/proc ' /proc/mounts && echo 1 || echo 0")
+        if (chk.out.trim() == "1") return true
+        return Root.sh(mountScript(r)).ok
+    }
+
+    fun runShell(id: String, cmd: String) {
+        if (busy) return
+        busy = true
+        shellLog.add("$ $cmd")
+        thread {
+            if (!ensureMounted(id)) {
+                shellLog.add("Gagal mount chroot.")
+                busy = false
+                return@thread
+            }
+            val r = "$LINUX_BASE/$id"
+            val inner = "export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root TERM=xterm; cd " +
+                Root.quote(cwd) + " 2>/dev/null; " + cmd + "; echo __MORA_PWD__=\$(pwd)"
+            val res = rootLongLinux("chroot $r /bin/sh -c " + Root.quote(inner), 600)
+            res.out.lines().forEach { line ->
+                if (line.startsWith("__MORA_PWD__=")) {
+                    cwd = line.removePrefix("__MORA_PWD__=").trim().ifBlank { cwd }
+                } else if (line.isNotBlank()) {
+                    shellLog.add(line)
+                }
+            }
+            if (!res.ok && res.out.isBlank()) shellLog.add("(perintah gagal, kode ${res.code})")
+            while (shellLog.size > 300) shellLog.removeAt(0)
+            busy = false
+        }
+    }
+
+    fun extractAndSetup(id: String, displayName: String, tarFile: File, xz: Boolean): Boolean {
+        val r = "$LINUX_BASE/$id"
+        val tarCmd = findTar()
+        val extractScript = """
+            mkdir -p $r
+            $tarCmd -xf ${Root.quote(tarFile.absolutePath)} -C $r || exit 1
+            if [ ! -d $r/bin ] && [ ! -d $r/usr ]; then
+              D=${'$'}(ls $r | head -n1)
+              if [ -n "${'$'}D" ] && [ -d "$r/${'$'}D" ]; then
+                mv $r/${'$'}D/* $r/ 2>/dev/null
+                mv $r/${'$'}D/.[!.]* $r/ 2>/dev/null
+                rmdir $r/${'$'}D 2>/dev/null
+              fi
+            fi
+            printf '%s' ${Root.quote(displayName)} > $r/.mora-distro-name
+            mkdir -p $r/sdcard $r/dev/shm
+            printf 'nameserver 8.8.8.8\nnameserver 1.1.1.1\n' > $r/etc/resolv.conf 2>/dev/null
+            echo OK
+        """.trimIndent()
+        val res = rootLongLinux(extractScript, 900)
+        return res.ok && res.out.contains("OK")
+    }
+
+    fun installCatalog(cat: DistroCatalog) {
+        if (busy) return
+        busy = true
+        progress = 0
+        status = "Mengunduh ${cat.name}…"
+        thread {
+            try {
+                val dir = context.getExternalFilesDir(null) ?: context.filesDir
+                val dl = File(dir, "mora_rootfs_${cat.id}.tar" + if (cat.xz) ".xz" else ".gz")
+                if (!downloadFile(cat.url, dl) { p -> progress = p }) {
+                    status = "Unduhan ${cat.name} gagal."
+                    busy = false; progress = -1
+                    return@thread
+                }
+                status = "Mengekstrak ${cat.name}…"
+                progress = -1
+                val tarFile: File
+                if (cat.xz) {
+                    val xzBin = findXz()
+                    if (xzBin.isBlank()) {
+                        status = "Alat xz tidak ditemukan di perangkat (butuh busybox dengan xz). Pasang modul busybox, atau pilih distro .tar.gz."
+                        busy = false
+                        return@thread
+                    }
+                    tarFile = File(dir, "mora_rootfs_${cat.id}.tar")
+                    val dr = rootLongLinux("$xzBin -dc " + Root.quote(dl.absolutePath) + " > " + Root.quote(tarFile.absolutePath), 900)
+                    if (!dr.ok) {
+                        status = "Dekompresi xz gagal (kode ${dr.code})."
+                        busy = false
+                        return@thread
+                    }
+                } else {
+                    tarFile = File(dir, "mora_rootfs_${cat.id}.tar")
+                    GZIPInputStream(FileInputStream(dl)).use { input ->
+                        FileOutputStream(tarFile).use { out -> input.copyTo(out, 1 shl 16) }
+                    }
+                }
+                if (extractAndSetup(cat.id, cat.name, tarFile, cat.xz)) {
+                    status = "${cat.name} terpasang. Pilih distro lalu jalankan perintah di Shell Linux."
+                    selected = cat.id
+                } else {
+                    status = "Ekstrak ${cat.name} gagal."
+                }
+                dl.delete(); tarFile.delete()
+            } catch (e: Exception) {
+                status = "Pasang gagal: ${e.message}"
+            }
+            busy = false
+            progress = -1
+            installed = scanInstalled()
+        }
+    }
+
+    fun installImport() {
+        val uri = importUri ?: return
+        val id = importId.trim().lowercase().replace(Regex("[^a-z0-9_-]"), "-").ifBlank { "custom" }
+        if (busy) return
+        busy = true
+        status = "Menyiapkan rootfs impor…"
+        thread {
+            try {
+                val dir = context.getExternalFilesDir(null) ?: context.filesDir
+                val isXz = importName.endsWith(".xz", ignoreCase = true)
+                val src = File(dir, "mora_import_src")
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    FileOutputStream(src).use { out -> input.copyTo(out, 1 shl 16) }
+                } ?: throw IllegalStateException("Berkas tidak bisa dibaca")
+                val tarFile = File(dir, "mora_import.tar")
+                if (isXz) {
+                    val xzBin = findXz()
+                    if (xzBin.isBlank()) {
+                        status = "Alat xz tidak ditemukan di perangkat (butuh busybox dengan xz)."
+                        busy = false
+                        return@thread
+                    }
+                    val dr = rootLongLinux("$xzBin -dc " + Root.quote(src.absolutePath) + " > " + Root.quote(tarFile.absolutePath), 900)
+                    if (!dr.ok) { status = "Dekompresi xz gagal."; busy = false; return@thread }
+                } else if (importName.endsWith(".gz", ignoreCase = true) || importName.endsWith(".tgz", ignoreCase = true)) {
+                    GZIPInputStream(FileInputStream(src)).use { input ->
+                        FileOutputStream(tarFile).use { out -> input.copyTo(out, 1 shl 16) }
+                    }
+                } else {
+                    src.copyTo(tarFile, overwrite = true)
+                }
+                status = "Mengekstrak rootfs \"$id\"…"
+                if (extractAndSetup(id, id, tarFile, isXz)) {
+                    status = "Rootfs \"$id\" terpasang."
+                    selected = id
+                } else {
+                    status = "Ekstrak rootfs impor gagal."
+                }
+                src.delete(); tarFile.delete()
+            } catch (e: Exception) {
+                status = "Impor gagal: ${e.message}"
+            }
+            busy = false
+            installed = scanInstalled()
+        }
+    }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        PageIntro(
+            "Linux (chroot)",
+            "Jalankan distro Linux sungguhan di atas kernel Android lewat chroot — kecepatan native, bukan emulasi. systemd umumnya tidak jalan; layanan dijalankan manual."
+        )
+
+        if (rootOk == false) {
+            MoraCard {
+                Text("Root tidak tersedia", fontWeight = FontWeight.Bold)
+                Text(
+                    "Chroot butuh root (KernelSU/Magisk) untuk mount dan masuk ke rootfs Linux.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            return@Column
+        }
+
+        // ---------- Distro terpasang ----------
+        MoraCard {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Distro terpasang", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                IconButton(onClick = { refresh() }, enabled = !busy) {
+                    Icon(Icons.Filled.Refresh, contentDescription = "Muat ulang")
+                }
+            }
+            if (installed.isEmpty()) {
+                Text(
+                    "Belum ada distro. Pasang dari katalog di bawah atau impor rootfs sendiri.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            installed.forEach { d ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(d.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "%.0f MB · %s".format(d.sizeKb / 1024.0, if (d.mounted) "ter-mount" else "belum mount"),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    TextButton(onClick = { selected = d.id; cwd = "/root" }, enabled = !busy) {
+                        Text(if (selected == d.id) "Terpilih" else "Pilih")
+                    }
+                    TextButton(onClick = { confirm = "delete:${d.id}" }, enabled = !busy) { Text("Hapus") }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = {
+                        busy = true
+                        thread {
+                            Root.sh(mountScript("$LINUX_BASE/${d.id}"))
+                            busy = false
+                            installed = scanInstalled()
+                        }
+                    }, enabled = !busy && !d.mounted) { Text("Mount") }
+                    OutlinedButton(onClick = {
+                        busy = true
+                        thread {
+                            Root.sh(unmountScript("$LINUX_BASE/${d.id}"))
+                            busy = false
+                            installed = scanInstalled()
+                        }
+                    }, enabled = !busy && d.mounted) { Text("Unmount") }
+                }
+            }
+        }
+
+        // ---------- Shell ----------
+        selected?.let { selId ->
+            MoraCard {
+                Text("Shell Linux — $selId", fontWeight = FontWeight.Bold)
+                Text(
+                    "Direktori: $cwd · /sdcard HP terhubung di dalam chroot sebagai /sdcard.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (shellLog.isNotEmpty()) {
+                    Column(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState())) {
+                        shellLog.forEach { line ->
+                            Text(line, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("uname -a", "cat /etc/os-release", "df -h", "ls /").forEach { q ->
+                        FilterChip(selected = false, onClick = { runShell(selId, q) }, label = { Text(q) }, enabled = !busy)
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = cmdInput,
+                        onValueChange = { cmdInput = it },
+                        label = { Text("Perintah Linux") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Button(onClick = {
+                        if (cmdInput.isNotBlank()) {
+                            val c = cmdInput.trim()
+                            cmdInput = ""
+                            runShell(selId, c)
+                        }
+                    }, enabled = !busy && cmdInput.isNotBlank()) { Text("Jalankan") }
+                }
+                if (shellLog.isNotEmpty()) {
+                    TextButton(onClick = { shellLog.clear() }) { Text("Bersihkan") }
+                }
+            }
+
+            // ---------- Layanan ----------
+            MoraCard {
+                Text("Layanan — $selId", fontWeight = FontWeight.Bold)
+                StatusChip(
+                    text = if (sshOn) "SSH aktif (port 8022)" else "SSH mati",
+                    container = if (sshOn) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.errorContainer,
+                    content = if (sshOn) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onErrorContainer
+                )
+                if (sshOn && deviceIp.isNotBlank()) {
+                    Text("Sambungkan dari PC: ssh root@$deviceIp -p 8022", style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace)
+                }
+                Text(
+                    "SSH memakai sshd/dropbear di dalam distro. Jika belum terpasang: Debian/Ubuntu \"apt install openssh-server\", Alpine \"apk add openssh\", Arch \"pacman -S openssh\". Atur kata sandi root dulu dengan perintah passwd di shell.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = {
+                        busy = true
+                        thread {
+                            if (ensureMounted(selId)) {
+                                val r = "$LINUX_BASE/$selId"
+                                val res = Root.sh(
+                                    "chroot $r /bin/sh -c " + Root.quote(
+                                        "mkdir -p /run/sshd /var/run/sshd; ssh-keygen -A 2>/dev/null; " +
+                                            "if [ -x /usr/sbin/sshd ]; then /usr/sbin/sshd -p 8022; echo SSHD_OK; " +
+                                            "elif command -v dropbear >/dev/null 2>&1; then dropbear -p 8022 -R; echo DROPBEAR_OK; " +
+                                            "else echo NOSSHD; fi"
+                                    )
+                                )
+                                status = when {
+                                    res.out.contains("SSHD_OK") || res.out.contains("DROPBEAR_OK") -> "SSH dinyalakan di port 8022."
+                                    res.out.contains("NOSSHD") -> "sshd/dropbear tidak ditemukan di distro ini — pasang dulu lewat shell."
+                                    else -> "Gagal menyalakan SSH.\n${res.out.take(300)}"
+                                }
+                            }
+                            busy = false
+                            refresh()
+                        }
+                    }, enabled = !busy && !sshOn) { Text("Nyalakan SSH") }
+                    OutlinedButton(onClick = {
+                        busy = true
+                        thread {
+                            val r = "$LINUX_BASE/$selId"
+                            Root.sh("chroot $r /bin/sh -c " + Root.quote("pkill -x sshd; pkill -x dropbear; killall sshd dropbear 2>/dev/null; echo ok"))
+                            busy = false
+                            refresh()
+                        }
+                    }, enabled = !busy && sshOn) { Text("Matikan SSH") }
+                }
+                Text(
+                    "Desktop GUI: pasang VNC di distro (mis. \"apt install tigervnc-standalone-server xfce4\"), jalankan \"vncserver :1\" dari shell, lalu sambungkan aplikasi VNC ke ${deviceIp.ifBlank { "<IP HP>" }}:5901.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        // ---------- Katalog ----------
+        MoraCard {
+            Text("Pasang distro", fontWeight = FontWeight.Bold)
+            if (progress >= 0) {
+                LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
+                Text("Mengunduh… $progress%", style = MaterialTheme.typography.labelSmall)
+            }
+            CATALOG.forEach { cat ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(cat.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        Text(cat.desc, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    val already = installed.any { it.id == cat.id }
+                    TextButton(onClick = { installCatalog(cat) }, enabled = !busy && !already) {
+                        Text(if (already) "Terpasang" else "Pasang")
+                    }
+                }
+            }
+        }
+
+        // ---------- Impor ----------
+        MoraCard {
+            Text("Impor rootfs sendiri", fontWeight = FontWeight.Bold)
+            Text(
+                "Berkas .tar.gz/.tgz/.tar.xz/.tar berisi rootfs Linux ARM64 (bin/, etc/, usr/ di akar arsip).",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (importName.isNotBlank()) {
+                Text("Berkas: $importName", style = MaterialTheme.typography.labelMedium)
+            }
+            OutlinedTextField(
+                value = importId,
+                onValueChange = { importId = it },
+                label = { Text("Nama distro (id)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { importPicker.launch(arrayOf("*/*")) }, enabled = !busy) { Text("Pilih rootfs") }
+                Button(onClick = { installImport() }, enabled = !busy && importUri != null) { Text("Impor & pasang") }
+            }
+        }
+
+        status?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.height(8.dp))
+    }
+
+    // ---------- Dialog hapus ----------
+    confirm?.let { action ->
+        if (action.startsWith("delete:")) {
+            val id = action.removePrefix("delete:")
+            AlertDialog(
+                onDismissRequest = { confirm = null },
+                title = { Text("Hapus distro \"$id\"?") },
+                text = { Text("Seluruh rootfs $LINUX_BASE/$id beserta isinya akan dihapus permanen. Proses di dalamnya (SSH dll.) akan berhenti.") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        confirm = null
+                        busy = true
+                        thread {
+                            Root.sh(unmountScript("$LINUX_BASE/$id"))
+                            Root.sh("rm -rf $LINUX_BASE/$id")
+                            if (selected == id) selected = null
+                            busy = false
+                            installed = scanInstalled()
+                        }
+                    }) { Text("Hapus") }
+                },
+                dismissButton = { TextButton(onClick = { confirm = null }) { Text("Batal") } }
+            )
+        }
+    }
+}

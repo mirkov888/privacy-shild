@@ -191,6 +191,7 @@ fun MoraApp() {
         23 -> "Sistem Kedua (DSU)"
         24 -> "Flash & Recovery"
         25 -> "Fastboot via OTG"
+        26 -> "Linux (chroot)"
         9 -> "Keamanan & Privasi"
         10 -> "Statistik Jaringan"
         else -> "Lainnya"
@@ -324,6 +325,7 @@ fun MoraApp() {
                         23 -> DsuScreen()
                         24 -> FlashScreen()
                         25 -> FastbootHostScreen()
+                        26 -> LinuxScreen()
                         9 -> ActivityMonitorScreen(initialSection = "SECURITY")
                         10 -> ActivityMonitorScreen(initialSection = "NETWORK")
                     }
