@@ -85,6 +85,33 @@ object AppControlManager {
         return Root.sh("$command '$packageName'")
     }
 
+    /** Copot aplikasi pihak ketiga untuk user 0 (APK sistem tidak disentuh). */
+    fun uninstallUserApp(packageName: String): Root.Result {
+        if (!isSafeThirdPartyPackage(packageName)) return Root.Result(2, "Paket tidak diizinkan untuk dicopot")
+        return Root.sh("pm uninstall --user 0 '$packageName'")
+    }
+
+    /** Detail paket untuk dialog: versi, UID, dan path APK. */
+    fun detail(context: Context, packageName: String): List<Pair<String, String>> {
+        val pm = context.packageManager
+        return try {
+            val info = if (android.os.Build.VERSION.SDK_INT >= 33) {
+                pm.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
+            } else {
+                @Suppress("DEPRECATION") pm.getPackageInfo(packageName, 0)
+            }
+            val appInfo = info.applicationInfo
+            listOf(
+                "Versi" to (info.versionName ?: "-"),
+                "Kode versi" to (if (android.os.Build.VERSION.SDK_INT >= 28) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode.toLong()).toString(),
+                "UID" to (appInfo?.uid?.toString() ?: "-"),
+                "Path APK" to (appInfo?.sourceDir ?: "-")
+            )
+        } catch (_: Exception) {
+            listOf("Detail" to "Tidak bisa dibaca")
+        }
+    }
+
     fun setHidden(context: Context, packageName: String, hidden: Boolean): Root.Result {
         if (!isSafeThirdPartyPackage(packageName)) return Root.Result(2, "Paket tidak diizinkan untuk dikendalikan")
         val prefs = context.getSharedPreferences("app_control", Context.MODE_PRIVATE)
@@ -127,6 +154,7 @@ fun AppControlScreen() {
     var loading by remember { mutableStateOf(true) }
     var rootAvailable by remember { mutableStateOf<Boolean?>(null) }
     var pending by remember { mutableStateOf<ManagedApp?>(null) }
+    var detailApp by remember { mutableStateOf<ManagedApp?>(null) }
     var pendingAction by remember { mutableStateOf("freeze") }
     var actionBusy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
@@ -174,6 +202,22 @@ fun AppControlScreen() {
                 FilterChip(selected = filter == "disabled", onClick = { filter = "disabled" }, label = { Text("Dibekukan") })
                 FilterChip(selected = filter == "hidden", onClick = { filter = "hidden" }, label = { Text("Disembunyikan") })
                 TextButton(onClick = { reload() }) { Text("Muat ulang") }
+                TextButton(onClick = {
+                    val report = buildString {
+                        appendLine("Mora Shield — Inventaris Aplikasi")
+                        appendLine("Total: ${apps.size} aplikasi pihak ketiga")
+                        appendLine()
+                        apps.forEach { app ->
+                            appendLine("${app.label}\t${app.packageName}\t${if (app.disabled) "DIBEKUKAN" else "AKTIF"}${if (app.hidden) "\tDISEMBUNYIKAN" else ""}")
+                        }
+                    }
+                    val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(android.content.Intent.EXTRA_SUBJECT, "Inventaris Aplikasi Mora Shield")
+                        putExtra(android.content.Intent.EXTRA_TEXT, report)
+                    }
+                    context.startActivity(android.content.Intent.createChooser(send, "Ekspor inventaris aplikasi"))
+                }) { Text("Ekspor") }
             }
             Text("${visible.size} aplikasi · ${apps.count { it.disabled }} dibekukan · ${apps.count { it.hidden }} disembunyikan", style = MaterialTheme.typography.labelMedium)
             if (loading) {
@@ -202,6 +246,7 @@ fun AppControlScreen() {
                                 Column(horizontalAlignment = Alignment.End) {
                                     Button(enabled = !actionBusy, onClick = { pendingAction = "freeze"; pending = app }) { Text(if (app.disabled) "Aktifkan" else "Bekukan") }
                                     TextButton(enabled = !actionBusy && !app.disabled, onClick = { pendingAction = "hide"; pending = app }) { Text(if (app.hidden) "Tampilkan" else "Sembunyikan") }
+                                    TextButton(enabled = !actionBusy, onClick = { detailApp = app }) { Text("Detail") }
                                 }
                             }
                         }
@@ -214,13 +259,44 @@ fun AppControlScreen() {
             Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 
+    detailApp?.let { app ->
+        AlertDialog(
+            onDismissRequest = { detailApp = null },
+            title = { Text(app.label) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(app.packageName, style = MaterialTheme.typography.bodyMedium)
+                    InfoList(
+                        listOf(
+                            "Status" to when {
+                                app.disabled -> "Dibekukan"
+                                app.hidden -> "Aktif, ikon disembunyikan"
+                                else -> "Aktif"
+                            }
+                        ) + AppControlManager.detail(context, app.packageName)
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !actionBusy, onClick = {
+                    detailApp = null
+                    pendingAction = "uninstall"
+                    pending = app
+                }) { Text("Copot untuk user 0", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { detailApp = null }) { Text("Tutup") } }
+        )
+    }
+
     pending?.let { app ->
         val hiding = pendingAction == "hide"
+        val uninstalling = pendingAction == "uninstall"
         val disabling = !app.disabled
         AlertDialog(
             onDismissRequest = { if (!actionBusy) pending = null },
-            title = { Text(when { hiding && app.hidden -> "Tampilkan aplikasi?"; hiding -> "Sembunyikan aplikasi?"; disabling -> "Bekukan aplikasi?"; else -> "Aktifkan aplikasi?" }) },
+            title = { Text(when { uninstalling -> "Copot aplikasi?"; hiding && app.hidden -> "Tampilkan aplikasi?"; hiding -> "Sembunyikan aplikasi?"; disabling -> "Bekukan aplikasi?"; else -> "Aktifkan aplikasi?" }) },
             text = { Text(when {
+                uninstalling -> "${app.label} akan dicopot untuk user 0. Data aplikasi dapat ikut terhapus."
                 hiding && app.hidden -> "${app.label} akan ditampilkan kembali di launcher. Aplikasi tetap aktif."
                 hiding -> "${app.label} tetap terpasang dan dapat berjalan. Hanya komponen ikon launcher yang dinonaktifkan; aplikasi masih dapat dipanggil melalui intent atau tautan, dan paket tetap terlihat melalui Settings/ADB."
                 disabling -> "${app.label} akan dinonaktifkan untuk pengguna saat ini. Data tidak dihapus, tetapi aplikasi tidak dapat dijalankan."
@@ -231,10 +307,14 @@ fun AppControlScreen() {
                     actionBusy = true
                     pending = null
                     thread {
-                        val result = if (hiding) AppControlManager.setHidden(context.applicationContext, app.packageName, !app.hidden)
-                                     else AppControlManager.setDisabled(app.packageName, disabling)
+                        val result = when {
+                            uninstalling -> AppControlManager.uninstallUserApp(app.packageName)
+                            hiding -> AppControlManager.setHidden(context.applicationContext, app.packageName, !app.hidden)
+                            else -> AppControlManager.setDisabled(app.packageName, disabling)
+                        }
                         apps = if (result.ok) AppControlManager.list(context.applicationContext) else apps
                         status = if (result.ok) when {
+                            uninstalling -> "${app.label} berhasil dicopot."
                             hiding && app.hidden -> "${app.label} ditampilkan kembali."
                             hiding -> "${app.label} disembunyikan dari launcher."
                             disabling -> "${app.label} berhasil dibekukan."
@@ -242,7 +322,7 @@ fun AppControlScreen() {
                         } else "Gagal mengubah ${app.label}: ${result.out.take(160)}"
                         actionBusy = false
                     }
-                }) { Text(when { hiding && app.hidden -> "Tampilkan"; hiding -> "Sembunyikan"; disabling -> "Bekukan"; else -> "Aktifkan" }) }
+                }) { Text(when { uninstalling -> "Copot"; hiding && app.hidden -> "Tampilkan"; hiding -> "Sembunyikan"; disabling -> "Bekukan"; else -> "Aktifkan" }) }
             },
             dismissButton = { TextButton(enabled = !actionBusy, onClick = { pending = null }) { Text("Batal") } }
         )

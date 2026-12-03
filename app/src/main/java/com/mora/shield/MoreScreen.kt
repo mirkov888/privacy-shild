@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Create
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Face
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Lock
@@ -54,6 +55,7 @@ fun MoreScreen(onSelect: (Int) -> Unit) {
             MoreEntry("Integrasi Modul v3.8", "Pengawas jaringan, audit izin, trafik, brankas, dan profil border/home", Icons.Filled.AddCircle, 11),
             MoreEntry("Kontrol aplikasi", "Bekukan dan aktifkan kembali aplikasi pihak ketiga secara individual", Icons.Filled.Menu, 12),
             MoreEntry("Manajer Modul", "Pasang, aktifkan, nonaktifkan, dan hapus modul KernelSU/Magisk/APatch", Icons.Filled.Add, 20),
+            MoreEntry("Pusat Sistem", "Baterai/thermal, editor properti, service init, backup konfigurasi root", Icons.Filled.Info, 22),
             MoreEntry("Alat", "Diagnostik, pemantauan layar, Kernel Manager, dan utilitas", Icons.Filled.List, 6)
         ),
         "Audio" to listOf(
