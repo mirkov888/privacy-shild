@@ -56,6 +56,7 @@ fun MoreScreen(onSelect: (Int) -> Unit) {
             MoreEntry("Kontrol aplikasi", "Bekukan dan aktifkan kembali aplikasi pihak ketiga secara individual", Icons.Filled.Menu, 12),
             MoreEntry("Manajer Modul", "Pasang, aktifkan, nonaktifkan, dan hapus modul KernelSU/Magisk/APatch", Icons.Filled.Add, 20),
             MoreEntry("Pusat Sistem", "Baterai/thermal, editor properti, service init, backup konfigurasi root", Icons.Filled.Info, 22),
+            MoreEntry("Sistem Kedua (DSU)", "Coba GSI/custom ROM lain tanpa menghapus ROM utama + pengecek virtualisasi", Icons.Filled.Star, 23),
             MoreEntry("Alat", "Diagnostik, pemantauan layar, Kernel Manager, dan utilitas", Icons.Filled.List, 6)
         ),
         "Audio" to listOf(
