@@ -304,13 +304,16 @@ fun LinuxScreen() {
             "grep -q \"\$H\" /etc/hosts 2>/dev/null || echo \"127.0.0.1 \$H\" >> /etc/hosts; " +
             "grep -q localhost /etc/hosts 2>/dev/null || echo \"127.0.0.1 localhost\" >> /etc/hosts; " +
             "mkdir -p /tmp/.X11-unix; chmod 1777 /tmp/.X11-unix; " +
-            "mkdir -p /root/.vnc; " +
-            "printf '%s' " + Root.quote(pw) + " | vncpasswd -f > /root/.vnc/passwd 2>/dev/null; " +
-            "chmod 600 /root/.vnc/passwd; " +
+            "mkdir -p /root/.vnc /root/.config/tigervnc; " +
+            "printf '%s' " + Root.quote(pw) + " | vncpasswd -f > /root/.config/tigervnc/passwd 2>/dev/null; " +
+            "cp /root/.config/tigervnc/passwd /root/.vnc/passwd 2>/dev/null; " +
+            "chmod 600 /root/.config/tigervnc/passwd /root/.vnc/passwd; " +
+            "printf '%s\\n' 'geometry=1280x720' 'depth=24' 'localhost=no' > /root/.config/tigervnc/config; " +
             "printf '%s\\n' '#!/bin/sh' 'unset SESSION_MANAGER' 'unset DBUS_SESSION_BUS_ADDRESS' " +
             "'export XDG_RUNTIME_DIR=/tmp/runtime-root' 'mkdir -p \"\$XDG_RUNTIME_DIR\"' 'chmod 700 \"\$XDG_RUNTIME_DIR\"' " +
-            "'exec dbus-launch --exit-with-session $startCmd' > /root/.vnc/xstartup; " +
-            "chmod +x /root/.vnc/xstartup; echo SETUP_OK"
+            "'exec dbus-launch --exit-with-session $startCmd' > /root/.config/tigervnc/xstartup; " +
+            "cp /root/.config/tigervnc/xstartup /root/.vnc/xstartup; " +
+            "chmod +x /root/.config/tigervnc/xstartup /root/.vnc/xstartup; echo SETUP_OK"
 
     fun installDesktopVnc(id: String) {
         if (busy) return
@@ -360,9 +363,10 @@ fun LinuxScreen() {
             "echo '=== Diagnostik VNC ==='; " +
             "echo -n 'hostname: '; hostname 2>&1; " +
             "echo '--- /etc/hosts ---'; cat /etc/hosts 2>&1; " +
-            "echo '--- biner ---'; command -v vncserver Xvnc xauth ${desktop.startCmd} 2>&1; " +
+            "echo '--- biner ---'; command -v vncserver vncsession Xvnc xauth ${desktop.startCmd} 2>&1; " +
+            "echo '--- /root/.config/tigervnc ---'; ls -la /root/.config/tigervnc 2>&1; " +
             "echo '--- /root/.vnc ---'; ls -la /root/.vnc 2>&1; " +
-            "echo '--- log sesi ~/.vnc/*.log (80 baris terakhir) ---'; tail -n 80 /root/.vnc/*.log 2>&1; " +
+            "echo '--- log sesi (80 baris terakhir) ---'; tail -n 80 /root/.config/tigervnc/*.log /root/.vnc/*.log 2>&1; " +
             "echo '--- proses Xvnc ---'; ps aux 2>/dev/null | grep -i xvnc | grep -v grep || echo '(tidak ada Xvnc berjalan)'"
         val res = Root.sh("chroot $r /bin/sh -c " + Root.quote(inner))
         res.out.lines().filter { it.isNotBlank() }.forEach { vncLog.add(it) }
@@ -381,8 +385,9 @@ fun LinuxScreen() {
             val r = "$LINUX_BASE/$id"
             Root.sh("chroot $r /bin/sh -c " + Root.quote(vncSetupInner(vncPasswordClean(), desktop.startCmd)))
             val inner = "export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root; " +
-                "vncserver -kill :1 >/dev/null 2>&1; rm -f /tmp/.X1-lock /tmp/.X11-unix/X1; " +
-                "vncserver :1 -geometry 1280x720 -depth 24 -localhost no"
+                "vncsession -kill :1 >/dev/null 2>&1; vncserver -kill :1 >/dev/null 2>&1; rm -f /tmp/.X1-lock /tmp/.X11-unix/X1; " +
+                "if command -v vncsession >/dev/null 2>&1; then vncsession :1; " +
+                "else vncserver :1 -geometry 1280x720 -depth 24 -localhost no; fi"
             val res = Root.sh("chroot $r /bin/sh -c " + Root.quote(inner))
             res.out.lines().filter { it.isNotBlank() }.takeLast(20).forEach { vncLog.add(it) }
             Thread.sleep(2000)
@@ -399,7 +404,7 @@ fun LinuxScreen() {
         busy = true
         thread {
             val r = "$LINUX_BASE/$id"
-            Root.sh("chroot $r /bin/sh -c " + Root.quote("export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root; vncserver -kill :1 >/dev/null 2>&1; pkill -x Xvnc 2>/dev/null; echo ok"))
+            Root.sh("chroot $r /bin/sh -c " + Root.quote("export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root; vncsession -kill :1 >/dev/null 2>&1; vncserver -kill :1 >/dev/null 2>&1; pkill -x Xvnc 2>/dev/null; echo ok"))
             vncOn = Root.sh("ss -tln 2>/dev/null | grep -q ':5901 ' && echo 1 || echo 0").out.trim() == "1"
             status = "VNC dihentikan."
             busy = false
