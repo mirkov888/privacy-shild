@@ -755,7 +755,7 @@ fun LinuxScreen() {
                     }
                 }
                 Text(
-                    "Pilih desktop: XFCE4 (seimbang), LXQt (ringan), MATE (klasik), atau Openbox (paling ringan, window manager saja). Pemasangan otomatis mengunduh desktop pilihan + TigerVNC sesuai distro (apt/apk/pacman), lalu mengatur kata sandi dan xstartup. Setelah VNC jalan, buka aplikasi VNC Viewer (mis. RealVNC Viewer atau AVNC) di HP ini atau perangkat lain di WiFi yang sama, lalu sambungkan ke ${deviceIp.ifBlank { "<IP HP>" }}:5901.",
+                    "Pilih desktop: XFCE4 (seimbang), LXQt (ringan), MATE (klasik), atau Openbox (paling ringan, window manager saja). Pemasangan otomatis mengunduh desktop pilihan + TigerVNC sesuai distro (apt/apk/pacman), lalu mengatur kata sandi dan xstartup. Setelah VNC jalan, lihat desktopnya langsung di kartu Desktop Viewer di bawah ini, atau sambungkan aplikasi VNC Viewer dari perangkat lain di WiFi yang sama ke ${deviceIp.ifBlank { "<IP HP>" }}:5901.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -782,6 +782,9 @@ fun LinuxScreen() {
                     }
                 }
             }
+
+            // ---------- Desktop Viewer bawaan ----------
+            EmbeddedVncViewerCard()
         }
 
         // ---------- Katalog ----------

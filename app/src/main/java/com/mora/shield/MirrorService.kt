@@ -76,6 +76,10 @@ class MirrorService : Service() {
 
         val manager = getSystemService(MediaProjectionManager::class.java)
         val proj = manager.getMediaProjection(resultCode, data)
+        if (proj == null) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         projection = proj
         // Wajib di Android 14+: callback harus terdaftar sebelum createVirtualDisplay.
         proj.registerCallback(object : MediaProjection.Callback() {
