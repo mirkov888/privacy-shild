@@ -386,7 +386,7 @@ fun LinuxScreen() {
             Root.sh("chroot $r /bin/sh -c " + Root.quote(vncSetupInner(vncPasswordClean(), desktop.startCmd)))
             val inner = "export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root; " +
                 "vncsession -kill :1 >/dev/null 2>&1; vncserver -kill :1 >/dev/null 2>&1; rm -f /tmp/.X1-lock /tmp/.X11-unix/X1; " +
-                "if command -v vncsession >/dev/null 2>&1; then vncsession :1; " +
+                "if command -v vncsession >/dev/null 2>&1; then vncsession root :1; " +
                 "else vncserver :1 -geometry 1280x720 -depth 24 -localhost no; fi"
             val res = Root.sh("chroot $r /bin/sh -c " + Root.quote(inner))
             res.out.lines().filter { it.isNotBlank() }.takeLast(20).forEach { vncLog.add(it) }
