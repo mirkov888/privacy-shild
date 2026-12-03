@@ -1,15 +1,21 @@
 package com.mora.shield
 
+import android.Manifest
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.MediaMetadata
+import android.media.audiofx.Visualizer
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +43,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,6 +65,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import kotlin.math.hypot
+import kotlin.math.log10
+import kotlin.math.pow
 
 /**
  * Layar Mora Audio: port aplikasi Mora Audio v2.2.0 ke dalam Mora Shield.
@@ -102,6 +112,17 @@ fun MoraAudioScreen() {
     var nowOutput by remember { mutableStateOf("Output: -") }
     var nowQuality by remember { mutableStateOf("Kualitas output: membaca data...") }
     var mediaPermissionNeeded by remember { mutableStateOf(false) }
+
+    // Statistik dengar sesi ini (dihitung selama layar terbuka)
+    var listenSeconds by remember { mutableStateOf(0) }
+    var trackCount by remember { mutableStateOf(0) }
+    var recentTracks by remember { mutableStateOf<List<String>>(emptyList()) }
+
+    // EQ RySound yang sedang aktif (dibaca dari settings.json)
+    var liveEq by remember { mutableStateOf<List<Float>>(emptyList()) }
+    var liveEqPreamp by remember { mutableStateOf(0f) }
+    var liveEqEnabled by remember { mutableStateOf(false) }
+    var liveEqError by remember { mutableStateOf<String?>(null) }
 
     fun toast(text: String) {
         Store.message = text
@@ -199,6 +220,7 @@ fun MoraAudioScreen() {
     // Polling "Sedang diputar" tiap 1 detik selama layar tampil.
     LaunchedEffect(Unit) {
         var tick = 0
+        var lastTrackKey = ""
         while (true) {
             tick++
             try {
@@ -229,6 +251,14 @@ fun MoraAudioScreen() {
                         else -> "MEDIA AKTIF"
                     }
                     nowState = "Status: $label  •  ${selected.packageName}"
+                    // Statistik sesi: hitung detik dengar + lagu yang berganti.
+                    if (st == PlaybackState.STATE_PLAYING) listenSeconds++
+                    val trackKey = "$title|$artist"
+                    if (trackKey != lastTrackKey && title != selected.packageName) {
+                        lastTrackKey = trackKey
+                        trackCount++
+                        recentTracks = (listOf("$title — $artist") + recentTracks).take(5)
+                    }
                 }
                 val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
                 val devices = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
@@ -247,6 +277,19 @@ fun MoraAudioScreen() {
                 nowState = "Status media tidak tersedia"
             }
             delay(1000)
+        }
+    }
+
+    // Baca EQ RySound yang sedang aktif dari settings.json selama tab Suara terbuka.
+    LaunchedEffect(tab) {
+        if (tab != 1) return@LaunchedEffect
+        while (true) {
+            val result = withContext(Dispatchers.IO) { readLiveEq() }
+            liveEq = result.first
+            liveEqPreamp = result.second
+            liveEqEnabled = result.third
+            liveEqError = if (result.first.isEmpty()) "settings.json RySound tidak terbaca (modul belum terpasang?)" else null
+            delay(5000)
         }
     }
 
@@ -368,8 +411,57 @@ fun MoraAudioScreen() {
                         }
                     }
                 }
+                item { SpectrumCard() }
+                item {
+                    MoraCard {
+                        SectionHeader("Statistik dengar (sesi ini)")
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            StatTile("Waktu dengar", formatDuration(listenSeconds), Modifier.weight(1f))
+                            StatTile("Lagu diputar", trackCount.toString(), Modifier.weight(1f))
+                        }
+                        if (recentTracks.isNotEmpty()) {
+                            Text("Terakhir diputar:", style = MaterialTheme.typography.labelLarge)
+                            recentTracks.forEach { track ->
+                                Text("• $track", style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        Text("Dihitung dari sesi media yang aktif selama layar ini terbuka.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
             }
             1 -> {
+                item {
+                    MoraCard {
+                        SectionHeader("EQ aktif saat ini (RySound)")
+                        when {
+                            liveEqError != null -> Text(
+                                liveEqError ?: "",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            liveEq.isEmpty() -> Text(
+                                "Membaca settings.json...",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            else -> {
+                                EqCurveValues(
+                                    liveEq,
+                                    listOf("31", "47", "62", "94", "125", "188", "250", "375", "500", "750",
+                                        "1k", "1.5k", "2k", "3k", "4k", "6k", "8k", "12k", "16k", "20k")
+                                )
+                                Text(
+                                    "Status: " + (if (liveEqEnabled) "aktif" else "nonaktif") +
+                                        "  •  Preamp: $liveEqPreamp dB  •  diperbarui tiap 5 detik",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
                 item {
                     MoraCard {
                         SectionHeader("Bass Boost", "Bass dan loudness bekerja di semua aplikasi")
@@ -998,4 +1090,224 @@ private fun readAudioQuality(devices: Array<AudioDeviceInfo>): String {
     }
     return capability + "\n" + mixer +
         "\nCatatan: kemampuan perangkat bukan bukti kualitas file/stream yang sedang diputar."
+}
+
+/** Kurva EQ dari daftar nilai dB (untuk EQ aktif 20-band). */
+@Composable
+private fun EqCurveValues(values: List<Float>, labels: List<String>) {
+    val lineColor = MaterialTheme.colorScheme.primary
+    val gridColor = MaterialTheme.colorScheme.outlineVariant
+    Column {
+        Canvas(Modifier.fillMaxWidth().height(120.dp)) {
+            val w = size.width
+            val h = size.height
+            val maxDb = 6f
+            fun y(db: Float): Float = h / 2f - (db.coerceIn(-maxDb, maxDb) / maxDb) * (h / 2f - 8f)
+            listOf(6f, 0f, -6f).forEach { db ->
+                drawLine(
+                    color = gridColor,
+                    start = Offset(0f, y(db)),
+                    end = Offset(w, y(db)),
+                    strokeWidth = if (db == 0f) 2f else 1f
+                )
+            }
+            if (values.size >= 2) {
+                val points = values.mapIndexed { i, v ->
+                    Offset(x = w * i / (values.size - 1).toFloat(), y = y(v))
+                }
+                val path = Path().apply {
+                    moveTo(points.first().x, points.first().y)
+                    points.drop(1).forEach { lineTo(it.x, it.y) }
+                }
+                val fill = Path().apply {
+                    moveTo(points.first().x, y(0f))
+                    points.forEach { lineTo(it.x, it.y) }
+                    lineTo(points.last().x, y(0f))
+                    close()
+                }
+                drawPath(fill, color = lineColor.copy(alpha = 0.22f))
+                drawPath(path, color = lineColor, style = Stroke(width = 3f))
+                points.forEach { drawCircle(color = lineColor, radius = 3f, center = it) }
+            }
+        }
+        Row(Modifier.fillMaxWidth()) {
+            labels.forEach { label ->
+                Text(
+                    label,
+                    modifier = Modifier.weight(1f),
+                    textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Spektrum langsung dari output audio asli (Visualizer sesi 0, data FFT).
+ * Butuh izin RECORD_AUDIO. Bar datar = tidak ada audio yang diputar.
+ */
+@Composable
+private fun SpectrumCard() {
+    val context = LocalContext.current
+    var hasPermission by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED
+        )
+    }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        hasPermission = granted
+    }
+    var bars by remember { mutableStateOf(FloatArray(32)) }
+    var peaks by remember { mutableStateOf(FloatArray(32)) }
+    var peakDb by remember { mutableStateOf(-60f) }
+    var vizError by remember { mutableStateOf<String?>(null) }
+
+    DisposableEffect(hasPermission) {
+        if (!hasPermission) return@DisposableEffect onDispose { }
+        var visualizer: Visualizer? = null
+        try {
+            visualizer = Visualizer(0).apply {
+                captureSize = Visualizer.getCaptureSizeRange()[1]
+                setDataCaptureListener(object : Visualizer.OnDataCaptureListener {
+                    override fun onWaveFormDataCapture(v: Visualizer?, waveform: ByteArray?, samplingRate: Int) {}
+
+                    override fun onFftDataCapture(v: Visualizer?, fft: ByteArray?, samplingRate: Int) {
+                        if (fft == null || fft.size < 4) return
+                        val n = fft.size / 2
+                        val mags = FloatArray(n)
+                        mags[0] = kotlin.math.abs(fft[0].toInt()).toFloat()
+                        for (i in 1 until n) {
+                            val re = fft[2 * i].toInt()
+                            val im = fft[2 * i + 1].toInt()
+                            mags[i] = hypot(re.toFloat(), im.toFloat())
+                        }
+                        val raw = FloatArray(32)
+                        var peak = 0f
+                        for (b in 0 until 32) {
+                            val start = (n - 1).toDouble().pow(b / 32.0).toInt().coerceAtLeast(1)
+                            val end = (n - 1).toDouble().pow((b + 1) / 32.0).toInt().coerceIn(start + 1, n)
+                            var m = 0f
+                            for (i in start until end) if (mags[i] > m) m = mags[i]
+                            val db = 20f * log10(m / 181f + 1e-6f)
+                            raw[b] = ((db + 60f) / 60f).coerceIn(0f, 1f)
+                            if (m > peak) peak = m
+                        }
+                        val prevBars = bars
+                        val prevPeaks = peaks
+                        bars = FloatArray(32) { i -> maxOf(raw[i], prevBars[i] * 0.8f) }
+                        peaks = FloatArray(32) { i -> maxOf(raw[i], prevPeaks[i] * 0.97f) }
+                        peakDb = 20f * log10(peak / 181f + 1e-6f)
+                    }
+                }, Visualizer.getMaxCaptureRate() / 2, false, true)
+                enabled = true
+            }
+            vizError = null
+        } catch (e: Exception) {
+            vizError = "Visualizer tidak tersedia di perangkat ini: " + (e.message ?: e.javaClass.simpleName)
+        }
+        onDispose {
+            try {
+                visualizer?.enabled = false
+                visualizer?.release()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    MoraCard {
+        SectionHeader("Spektrum langsung")
+        when {
+            vizError != null -> Text(
+                vizError ?: "",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            !hasPermission -> {
+                Text(
+                    "Butuh izin rekam audio untuk membaca spektrum output. Izin ini hanya dipakai untuk FFT, tidak merekam suara.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Button(onClick = { launcher.launch(Manifest.permission.RECORD_AUDIO) }) {
+                    Text("Berikan izin")
+                }
+            }
+            else -> {
+                val barColor = MaterialTheme.colorScheme.primary
+                val peakColor = MaterialTheme.colorScheme.tertiary
+                Canvas(Modifier.fillMaxWidth().height(140.dp)) {
+                    val w = size.width
+                    val h = size.height
+                    val slot = w / 32f
+                    val barWidth = slot * 0.7f
+                    for (i in 0 until 32) {
+                        val x = slot * i + (slot - barWidth) / 2f
+                        val barH = (bars[i] * h).coerceAtLeast(2f)
+                        drawRect(
+                            color = barColor,
+                            topLeft = Offset(x, h - barH),
+                            size = androidx.compose.ui.geometry.Size(barWidth, barH)
+                        )
+                        val peakY = h - peaks[i] * h
+                        drawLine(
+                            color = peakColor,
+                            start = Offset(x, peakY),
+                            end = Offset(x + barWidth, peakY),
+                            strokeWidth = 2f
+                        )
+                    }
+                }
+                Row(Modifier.fillMaxWidth()) {
+                    listOf("20", "60", "250", "1k", "4k", "16k").forEach { label ->
+                        Text(
+                            label,
+                            modifier = Modifier.weight(1f),
+                            textAlign = TextAlign.Center,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                val clipping = peakDb >= -1f
+                Text(
+                    "Level puncak: " + String.format(java.util.Locale.US, "%.1f", peakDb) + " dB" +
+                        if (clipping) " — CLIPPING, turunkan gain/preamp" else "",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (clipping) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    "Data FFT asli dari output audio. Bar datar berarti tidak ada audio yang diputar.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+/** Baca EQ RySound aktif: Triple(20 nilai dB, preamp, enabled). Kosong bila gagal. */
+private fun readLiveEq(): Triple<List<Float>, Float, Boolean> {
+    val r = Root.sh("cat /data/adb/sound_universal/settings.json")
+    if (!r.ok) return Triple(emptyList(), 0f, false)
+    return try {
+        val j = JSONObject(r.out)
+        val values = (0 until 20).map { j.optDouble("eq$it", 0.0).toFloat() }
+        Triple(values, j.optDouble("preamp", 0.0).toFloat(), j.optBoolean("enabled", false))
+    } catch (_: Exception) {
+        Triple(emptyList(), 0f, false)
+    }
+}
+
+private fun formatDuration(totalSeconds: Int): String {
+    val h = totalSeconds / 3600
+    val m = (totalSeconds % 3600) / 60
+    val s = totalSeconds % 60
+    return when {
+        h > 0 -> "${h}j ${m}m"
+        m > 0 -> "${m}m ${s}d"
+        else -> "${s}d"
+    }
 }
