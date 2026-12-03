@@ -10,12 +10,15 @@ import android.media.MediaMetadata
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.provider.Settings
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -42,9 +45,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -81,7 +88,9 @@ fun MoraAudioScreen() {
     var btCurrent by remember { mutableStateOf("-") }
     var btCodecIndex by remember { mutableStateOf(0) }
     var btQualIndex by remember { mutableStateOf(0) }
-    var convText by remember { mutableStateOf("Memuat daftar IRS...") }
+    var convFiles by remember { mutableStateOf<List<String>>(emptyList()) }
+    var convSelected by remember { mutableStateOf("") }
+    var convError by remember { mutableStateOf<String?>(null) }
 
     var logText by remember { mutableStateOf("Ketuk Lihat log untuk membaca log module.") }
     var confirmBackup by remember { mutableStateOf<String?>(null) } // "export" / "import"
@@ -135,7 +144,10 @@ fun MoraAudioScreen() {
                 btCurrent = j.optString("codec", "-") + " · " + j.optString("quality", "-")
             }
             // Convolver
-            convText = withContext(Dispatchers.IO) { convolverListText() }
+            val conv = withContext(Dispatchers.IO) { convolverList() }
+            convFiles = conv.first
+            convSelected = conv.second
+            convError = conv.third
             busy = false
         }
     }
@@ -308,7 +320,7 @@ fun MoraAudioScreen() {
                 MoraAudioCtl.MODES.forEachIndexed { idx, mode ->
                     item(key = "mode-$mode") {
                         val active = status?.optString("mode") == mode
-                        MoraCard(onClick = { setMode(idx) }) {
+                        MoraCard(onClick = { setMode(idx) }, accent = active) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(MoraAudioCtl.MODE_TITLES[idx], style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -389,6 +401,12 @@ fun MoraAudioScreen() {
                             options = MoraAudioCtl.AUTOEQ.map { it.first },
                             selectedIndex = autoeqIndex,
                             onSelect = { autoeqIndex = it }
+                        )
+                        EqCurve(MoraAudioCtl.AUTOEQ[autoeqIndex].third)
+                        Text(
+                            "Preamp: ${MoraAudioCtl.AUTOEQ[autoeqIndex].second} dB",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         if (autoeqActive.isNotBlank()) {
                             Text(autoeqActive, style = MaterialTheme.typography.bodySmall,
@@ -571,21 +589,69 @@ fun MoraAudioScreen() {
                 item {
                     MoraCard {
                         SectionHeader("Convolver (IRS)")
-                        SelectionContainer {
-                            Text(convText, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                        when {
+                            convError != null -> Text(
+                                convError ?: "",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            convFiles.isEmpty() -> Text(
+                                "Belum ada file IRS. Impor lewat WebUI modul.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            else -> convFiles.forEach { file ->
+                                val active = file == convSelected
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.fillMaxWidth()
+                                        .clickable(enabled = !busy) {
+                                            scope.launch {
+                                                val r = withContext(Dispatchers.IO) {
+                                                    MoraAudioCtl.module("convolver_ctl.sh", "select $file")
+                                                }
+                                                val ok = MoraAudioCtl.success(r)
+                                                toast(if (ok) "IRS $file dipilih" else "Gagal memilih IRS")
+                                                if (ok) {
+                                                    val conv = withContext(Dispatchers.IO) { convolverList() }
+                                                    convFiles = conv.first
+                                                    convSelected = conv.second
+                                                    convError = conv.third
+                                                }
+                                            }
+                                        }
+                                        .padding(vertical = 8.dp)
+                                ) {
+                                    Text(
+                                        if (active) "● " else "○ ",
+                                        color = MaterialTheme.colorScheme.primary,
+                                        style = MaterialTheme.typography.bodyLarge
+                                    )
+                                    Text(file, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f),
+                                        style = MaterialTheme.typography.bodyMedium)
+                                    if (active) StatusChip("Aktif")
+                                }
+                            }
                         }
                         OutlinedButton(onClick = {
-                            convText = "Memuat daftar IRS..."
-                            scope.launch { convText = withContext(Dispatchers.IO) { convolverListText() } }
+                            scope.launch {
+                                val conv = withContext(Dispatchers.IO) { convolverList() }
+                                convFiles = conv.first
+                                convSelected = conv.second
+                                convError = conv.third
+                            }
                         }, enabled = !busy) { Text("Muat ulang daftar IRS") }
                         OutlinedButton(onClick = {
                             scope.launch {
                                 val r = withContext(Dispatchers.IO) { MoraAudioCtl.module("convolver_ctl.sh", "off") }
                                 toast(if (MoraAudioCtl.success(r)) "Convolver dimatikan" else "Gagal mematikan convolver")
-                                convText = withContext(Dispatchers.IO) { convolverListText() }
+                                val conv = withContext(Dispatchers.IO) { convolverList() }
+                                convFiles = conv.first
+                                convSelected = conv.second
+                                convError = conv.third
                             }
                         }, enabled = !busy) { Text("Matikan convolver") }
-                        Text("Impor & pilih file .irs lewat WebUI modul; di sini daftar dan statusnya. File disalin ke folder Kernel ViPER.",
+                        Text("Ketuk file untuk memilih. Impor file .irs baru lewat WebUI modul. File terpilih disalin ke folder Kernel ViPER.",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
@@ -807,19 +873,76 @@ private fun ActionRow(title: String, subtitle: String, onClick: () -> Unit) {
 
 // --- Helper non-UI ---
 
-private fun convolverListText(): String {
+/** Daftar file IRS: Triple(files, selected, error). */
+private fun convolverList(): Triple<List<String>, String, String?> {
     val r = MoraAudioCtl.module("convolver_ctl.sh", "list")
     val j = MoraAudioCtl.lastJson(r.out)
-    if (j == null) return if (r.ok) r.out else "Daftar IRS belum tersedia (modul v3.7+)."
-    val arr = j.optJSONArray("files")
-    val active = j.optString("active", "")
-    if (arr == null || arr.length() == 0) return "Belum ada file IRS. Impor lewat WebUI modul."
-    val sb = StringBuilder()
-    for (i in 0 until arr.length()) {
-        val f = arr.optString(i)
-        sb.append(if (f == active) "● " else "○ ").append(f).append("\n")
+    if (j == null) {
+        return Triple(emptyList(), "", if (r.ok) r.out else "Daftar IRS belum tersedia (modul v3.7+).")
     }
-    return sb.toString().trim()
+    val arr = j.optJSONArray("files")
+    val files = mutableListOf<String>()
+    if (arr != null) {
+        for (i in 0 until arr.length()) files.add(arr.optString(i))
+    }
+    val selected = j.optString("selected", j.optString("active", ""))
+    return Triple(files, selected, null)
+}
+
+/** Kurva koreksi EQ 10-band untuk pratinjau AutoEQ (rentang -6..+6 dB). */
+@Composable
+private fun EqCurve(bands: String) {
+    val values = remember(bands) {
+        bands.trim().split(Regex("\\s+")).map { it.toFloatOrNull() ?: 0f }.let { list ->
+            List(10) { list.getOrElse(it) { 0f } }
+        }
+    }
+    val lineColor = MaterialTheme.colorScheme.primary
+    val gridColor = MaterialTheme.colorScheme.outlineVariant
+    Column {
+        Canvas(Modifier.fillMaxWidth().height(120.dp)) {
+            val w = size.width
+            val h = size.height
+            val maxDb = 6f
+            fun y(db: Float): Float = h / 2f - (db.coerceIn(-maxDb, maxDb) / maxDb) * (h / 2f - 8f)
+            // Garis grid +6 / 0 / -6 dB
+            listOf(6f, 0f, -6f).forEach { db ->
+                drawLine(
+                    color = gridColor,
+                    start = Offset(0f, y(db)),
+                    end = Offset(w, y(db)),
+                    strokeWidth = if (db == 0f) 2f else 1f
+                )
+            }
+            val points = values.mapIndexed { i, v ->
+                Offset(x = w * i / 9f, y = y(v))
+            }
+            val path = Path().apply {
+                moveTo(points.first().x, points.first().y)
+                points.drop(1).forEach { lineTo(it.x, it.y) }
+            }
+            val fill = Path().apply {
+                moveTo(points.first().x, y(0f))
+                points.forEach { lineTo(it.x, it.y) }
+                lineTo(points.last().x, y(0f))
+                close()
+            }
+            drawPath(fill, color = lineColor.copy(alpha = 0.22f))
+            drawPath(path, color = lineColor, style = Stroke(width = 3f))
+            points.forEach { drawCircle(color = lineColor, radius = 4f, center = it) }
+        }
+        Row(Modifier.fillMaxWidth()) {
+            listOf("31", "62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k").forEach { label ->
+                Text(
+                    label,
+                    modifier = Modifier.weight(1f),
+                    textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
 }
 
 private fun isMediaListenerEnabled(context: Context): Boolean {

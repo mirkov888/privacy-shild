@@ -4,11 +4,15 @@ package com.mora.shield
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,9 +20,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.clip
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -52,6 +59,73 @@ private val ACTS_ALL = listOf("reboot" to "Reboot terkunci", "poweroff" to "Mati
 private val WIPE_WARN =
     "HAPUS DATA tidak bisa dibatalkan setelah hitung mundur 60 detik selesai. Tetap butuh persetujuan terpisah dan mode uji harus dimatikan. " +
         "Hitung mundur batal bila HP dibuka atau file /sdcard/PS_off dibuat. Pilih hanya bila kamu paham risikonya."
+
+@Composable
+private fun ThemeSettingsCard() {
+    val ctx = LocalContext.current
+    ThemePrefs.load(ctx)
+    SectionCard("Tema", "Mode terang/gelap, warna aksen, dan warna dinamis dari wallpaper.") {
+        Text("Mode tampilan", style = MaterialTheme.typography.labelLarge)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(ThemePrefs.MODE_SYSTEM to "Sistem", ThemePrefs.MODE_LIGHT to "Terang", ThemePrefs.MODE_DARK to "Gelap")
+                .forEach { (mode, label) ->
+                    FilterChip(
+                        selected = ThemePrefs.mode == mode,
+                        onClick = {
+                            ThemePrefs.mode = mode
+                            ThemePrefs.save(ctx)
+                        },
+                        label = { Text(label) }
+                    )
+                }
+        }
+        Text("Warna aksen", style = MaterialTheme.typography.labelLarge)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ACCENTS.forEachIndexed { index, accent ->
+                val selected = ThemePrefs.accent == index
+                Box(
+                    Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(accent.swatch)
+                        .border(
+                            width = if (selected) 3.dp else 1.dp,
+                            color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outlineVariant,
+                            shape = CircleShape
+                        )
+                        .clickable {
+                            ThemePrefs.accent = index
+                            ThemePrefs.save(ctx)
+                        }
+                )
+            }
+        }
+        Text(
+            "Aksen aktif: " + ACCENTS[ThemePrefs.accent.coerceIn(0, ACCENTS.lastIndex)].name,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Warna dinamis (Material You)", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    if (Build.VERSION.SDK_INT >= 31) "Warna mengikuti wallpaper. Mengabaikan warna aksen di atas."
+                    else "Butuh Android 12 atau lebih baru.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Switch(
+                checked = ThemePrefs.dynamicColor,
+                enabled = Build.VERSION.SDK_INT >= 31,
+                onCheckedChange = {
+                    ThemePrefs.dynamicColor = it
+                    ThemePrefs.save(ctx)
+                }
+            )
+        }
+    }
+}
 
 @Composable
 private fun BannerSettingsCard() {
@@ -127,6 +201,7 @@ fun SettingsScreen() {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         PageIntro("Pengaturan", "Atur perlindungan privasi dan perilaku sistem dari satu tempat.")
+        ThemeSettingsCard()
         BannerSettingsCard()
         if (Store.installed) PolicyProfilesCard()
         if (!Store.installed) {

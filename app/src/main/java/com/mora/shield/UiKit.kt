@@ -38,11 +38,15 @@ import androidx.compose.ui.unit.dp
 fun MoraCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
+    accent: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val base = modifier.fillMaxWidth()
     val shape = RoundedCornerShape(20.dp)
-    val colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+    val colors = CardDefaults.cardColors(
+        containerColor = if (accent) MaterialTheme.colorScheme.primaryContainer
+        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+    )
     if (onClick != null) {
         // Card(onClick) memberi role Button agar TalkBack mengumumkan kartu sebagai tombol.
         Card(onClick = onClick, modifier = base, shape = shape, colors = colors) {

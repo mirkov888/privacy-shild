@@ -185,6 +185,7 @@ fun MoraApp() {
         17 -> "Jaringan & WiFi"
         18 -> "Asisten AI"
         19 -> "Mora Audio"
+        20 -> "Manajer Modul"
         9 -> "Keamanan & Privasi"
         10 -> "Statistik Jaringan"
         else -> "Lainnya"
@@ -312,6 +313,7 @@ fun MoraApp() {
                         17 -> NetworkToolsScreen()
                         18 -> AiAssistantScreen()
                         19 -> MoraAudioScreen()
+                        20 -> ModuleManagerScreen()
                         9 -> ActivityMonitorScreen(initialSection = "SECURITY")
                         10 -> ActivityMonitorScreen(initialSection = "NETWORK")
                     }

@@ -1,14 +1,22 @@
 package com.mora.shield
 
+import android.content.Context
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -108,6 +116,116 @@ private val MoraShapes = Shapes(
 
 @Composable
 fun MoraTheme(content: @Composable () -> Unit) {
-    val scheme = if (isSystemInDarkTheme()) DarkColors else LightColors
+    val context = LocalContext.current
+    ThemePrefs.load(context)
+    val dark = when (ThemePrefs.mode) {
+        ThemePrefs.MODE_LIGHT -> false
+        ThemePrefs.MODE_DARK -> true
+        else -> isSystemInDarkTheme()
+    }
+    val scheme = if (ThemePrefs.dynamicColor && Build.VERSION.SDK_INT >= 31) {
+        if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    } else {
+        val base = if (dark) DarkColors else LightColors
+        val accent = ACCENTS[ThemePrefs.accent.coerceIn(0, ACCENTS.lastIndex)]
+        if (dark) {
+            base.copy(
+                primary = accent.darkPrimary,
+                onPrimary = accent.darkOnPrimary,
+                primaryContainer = accent.darkContainer,
+                onPrimaryContainer = accent.darkOnContainer,
+                surfaceTint = accent.darkPrimary
+            )
+        } else {
+            base.copy(
+                primary = accent.lightPrimary,
+                onPrimary = accent.lightOnPrimary,
+                primaryContainer = accent.lightContainer,
+                onPrimaryContainer = accent.lightOnContainer,
+                surfaceTint = accent.lightPrimary
+            )
+        }
+    }
     MaterialTheme(colorScheme = scheme, typography = MoraTypography, shapes = MoraShapes, content = content)
 }
+
+/** Preferensi tema pengguna: mode terang/gelap, warna aksen, dan warna dinamis. */
+object ThemePrefs {
+    const val MODE_SYSTEM = 0
+    const val MODE_LIGHT = 1
+    const val MODE_DARK = 2
+
+    var mode by mutableStateOf(MODE_SYSTEM)
+    var accent by mutableStateOf(0)
+    var dynamicColor by mutableStateOf(false)
+    private var loaded = false
+
+    fun load(ctx: Context) {
+        if (loaded) return
+        loaded = true
+        val p = ctx.getSharedPreferences("mora_theme", Context.MODE_PRIVATE)
+        mode = p.getInt("mode", MODE_SYSTEM)
+        accent = p.getInt("accent", 0)
+        dynamicColor = p.getBoolean("dynamic", false)
+    }
+
+    fun save(ctx: Context) {
+        ctx.getSharedPreferences("mora_theme", Context.MODE_PRIVATE).edit()
+            .putInt("mode", mode)
+            .putInt("accent", accent)
+            .putBoolean("dynamic", dynamicColor)
+            .apply()
+    }
+}
+
+/** Satu preset warna aksen (keluarga warna primer untuk tema terang dan gelap). */
+data class AccentPreset(
+    val name: String,
+    val swatch: Color,
+    val darkPrimary: Color,
+    val darkOnPrimary: Color,
+    val darkContainer: Color,
+    val darkOnContainer: Color,
+    val lightPrimary: Color,
+    val lightOnPrimary: Color,
+    val lightContainer: Color,
+    val lightOnContainer: Color
+)
+
+val ACCENTS: List<AccentPreset> = listOf(
+    AccentPreset(
+        "Hijau Mora", Color(0xFF7FD9A6),
+        Color(0xFF7FD9A6), Color(0xFF00391F), Color(0xFF00522F), Color(0xFF9BF6C1),
+        Color(0xFF006D3F), Color(0xFFFFFFFF), Color(0xFF9BF6C1), Color(0xFF002111)
+    ),
+    AccentPreset(
+        "Biru", Color(0xFFA8C7FA),
+        Color(0xFFA8C7FA), Color(0xFF0A305F), Color(0xFF0842A0), Color(0xFFD3E3FD),
+        Color(0xFF0B57D0), Color(0xFFFFFFFF), Color(0xFFD3E3FD), Color(0xFF041E49)
+    ),
+    AccentPreset(
+        "Ungu", Color(0xFFD0BCFF),
+        Color(0xFFD0BCFF), Color(0xFF381E72), Color(0xFF4F378B), Color(0xFFEADDFF),
+        Color(0xFF6750A4), Color(0xFFFFFFFF), Color(0xFFEADDFF), Color(0xFF21005D)
+    ),
+    AccentPreset(
+        "Oranye", Color(0xFFFFBA6B),
+        Color(0xFFFFBA6B), Color(0xFF4A2800), Color(0xFF6B3E00), Color(0xFFFFDCBE),
+        Color(0xFF8F4C00), Color(0xFFFFFFFF), Color(0xFFFFDCBE), Color(0xFF2F1500)
+    ),
+    AccentPreset(
+        "Merah muda", Color(0xFFFFB1C8),
+        Color(0xFFFFB1C8), Color(0xFF5E1130), Color(0xFF7D2949), Color(0xFFFFD9E2),
+        Color(0xFF9C3D54), Color(0xFFFFFFFF), Color(0xFFFFD9E2), Color(0xFF3E001D)
+    ),
+    AccentPreset(
+        "Teal", Color(0xFF7ADDDD),
+        Color(0xFF7ADDDD), Color(0xFF003737), Color(0xFF004F4F), Color(0xFF9EF1F1),
+        Color(0xFF00696B), Color(0xFFFFFFFF), Color(0xFF9EF1F1), Color(0xFF002020)
+    ),
+    AccentPreset(
+        "Merah", Color(0xFFFFB4AB),
+        Color(0xFFFFB4AB), Color(0xFF690005), Color(0xFF93000A), Color(0xFFFFDAD6),
+        Color(0xFFBA1A1A), Color(0xFFFFFFFF), Color(0xFFFFDAD6), Color(0xFF410002)
+    )
+)
