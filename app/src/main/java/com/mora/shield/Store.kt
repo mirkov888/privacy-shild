@@ -54,6 +54,10 @@ object Store {
     var textDialogOpen by mutableStateOf(false)
     var pendingExplain by mutableStateOf<String?>(null)
     var requestedTab by mutableStateOf<Int?>(null)
+    var pendingWebUiDir by mutableStateOf<String?>(null)
+    var pendingWebUiId by mutableStateOf<String?>(null)
+    var pendingWebUiName by mutableStateOf<String?>(null)
+    var pendingWebUiInfo by mutableStateOf<String?>(null)
     var lastSync by mutableStateOf(0L)
     lateinit var appCtx: Context
     var lastRev = ""

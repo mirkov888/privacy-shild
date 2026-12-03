@@ -46,7 +46,9 @@ private data class RootModule(
     val description: String,
     val disabled: Boolean,
     val pendingRemove: Boolean,
-    val pendingUpdate: Boolean
+    val pendingUpdate: Boolean,
+    val hasAction: Boolean,
+    val hasWebUi: Boolean
 )
 
 /**
@@ -67,6 +69,7 @@ fun ModuleManagerScreen() {
     var confirmRemove by remember { mutableStateOf<RootModule?>(null) }
     var confirmReboot by remember { mutableStateOf(false) }
     var installOutput by remember { mutableStateOf<String?>(null) }
+    var actionOutput by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     fun toast(text: String) {
         Store.message = text
@@ -162,6 +165,19 @@ fun ModuleManagerScreen() {
             }
         }
 
+        if (actionOutput != null) {
+            item {
+                MoraCard {
+                    SectionHeader("Action: " + (actionOutput?.first ?: ""))
+                    SelectionContainer {
+                        Text(actionOutput?.second ?: "", fontFamily = FontFamily.Monospace,
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                    OutlinedButton(onClick = { actionOutput = null }) { Text("Tutup") }
+                }
+            }
+        }
+
         if (modules.isEmpty() && !busy) {
             item { EmptyHint("Tidak ada modul terpasang, atau akses root belum diberikan.") }
         }
@@ -213,6 +229,42 @@ fun ModuleManagerScreen() {
                         }, enabled = !busy) { Text("Nonaktifkan") }
                     }
                     OutlinedButton(onClick = { confirmRemove = module }, enabled = !busy) { Text("Hapus") }
+                }
+                if (module.hasAction || module.hasWebUi) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (module.hasAction) {
+                            Button(onClick = {
+                                busy = true
+                                scope.launch {
+                                    val r = withContext(Dispatchers.IO) {
+                                        Root.sh(
+                                            "cd " + Root.quote(module.dir) +
+                                                " && MODDIR=" + Root.quote(module.dir) + " sh action.sh"
+                                        )
+                                    }
+                                    busy = false
+                                    actionOutput = module.name.ifBlank { module.id } to
+                                        r.out.ifEmpty { "(tidak ada output, kode keluar ${r.code})" }
+                                }
+                            }, enabled = !busy) { Text("Action") }
+                        }
+                        if (module.hasWebUi) {
+                            OutlinedButton(onClick = {
+                                Store.pendingWebUiDir = module.dir
+                                Store.pendingWebUiId = module.id
+                                Store.pendingWebUiName = module.name.ifBlank { module.id }
+                                Store.pendingWebUiInfo = org.json.JSONObject()
+                                    .put("id", module.id)
+                                    .put("name", module.name)
+                                    .put("version", module.version)
+                                    .put("author", module.author)
+                                    .put("description", module.description)
+                                    .put("dir", module.dir)
+                                    .toString()
+                                Store.requestedTab = 21
+                            }, enabled = !busy) { Text("WebUI") }
+                        }
+                    }
                 }
             }
         }
@@ -346,6 +398,8 @@ private fun listModules(): List<RootModule> {
             [ -f "${'$'}m/disable" ] && echo "===STATE:disabled"
             [ -f "${'$'}m/remove" ] && echo "===STATE:remove"
             [ -f "${'$'}m/update" ] && echo "===STATE:update"
+            [ -f "${'$'}m/action.sh" ] && echo "===STATE:action"
+            [ -f "${'$'}m/webroot/index.html" ] && echo "===STATE:webui"
           done
         done
     """.trimIndent()
@@ -356,6 +410,8 @@ private fun listModules(): List<RootModule> {
     var disabled = false
     var remove = false
     var update = false
+    var action = false
+    var webui = false
 
     fun flush() {
         val d = dir ?: return
@@ -369,7 +425,9 @@ private fun listModules(): List<RootModule> {
                 description = props["description"] ?: "",
                 disabled = disabled,
                 pendingRemove = remove,
-                pendingUpdate = update
+                pendingUpdate = update,
+                hasAction = action,
+                hasWebUi = webui
             )
         )
     }
@@ -383,10 +441,14 @@ private fun listModules(): List<RootModule> {
                 disabled = false
                 remove = false
                 update = false
+                action = false
+                webui = false
             }
             line == "===STATE:disabled" -> disabled = true
             line == "===STATE:remove" -> remove = true
             line == "===STATE:update" -> update = true
+            line == "===STATE:action" -> action = true
+            line == "===STATE:webui" -> webui = true
             line.contains('=') -> {
                 val key = line.substringBefore('=').trim()
                 val value = line.substringAfter('=').trim()
