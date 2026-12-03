@@ -8,12 +8,14 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -24,6 +26,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
@@ -41,13 +44,12 @@ import java.util.Date
 import java.util.Locale
 
 // =====================================================
-// Asisten AI — Lokal Chat: satu layar chat, dua mode.
-// Mode API: Gemini / OpenAI-compatible / Claude dengan
-// kunci pengguna. Mode Lokal: model GGUF on-device
-// (llama.cpp via Llamatik), 100% offline. Streaming +
-// kursor berkedip, blok kode, statistik per jawaban,
-// telemetri RAM/konteks, riwayat per hari, panel
-// parameter. Tab Terjemah/Jelaskan tetap memakai Gemini.
+// Asisten AI — Lokal Chat, tata letak ala Claude:
+// pesan pengguna = gelembung lembut kanan, jawaban AI =
+// teks polos selebar layar, kotak input membulat di
+// bawah, pengaturan di dialog agar area chat lega.
+// Dua mode: API (Gemini/Claude/OpenAI-compatible) dan
+// Lokal (GGUF on-device via Llamatik, 100% offline).
 // =====================================================
 
 private data class Segment(val isCode: Boolean, val lang: String, val text: String)
@@ -97,7 +99,7 @@ private fun BlinkingCursor() {
 @Composable
 private fun CodeBlock(lang: String, code: String) {
     val clipboard = LocalClipboardManager.current
-    Surface(color = MaterialTheme.colorScheme.surfaceContainerHighest, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerHighest, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(lang.ifBlank { "kode" }, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
@@ -133,6 +135,7 @@ fun AiAssistantScreen() {
     var provider by remember { mutableStateOf(AiSettings.provider(ctx)) }
     var params by remember { mutableStateOf(AiSettings.params(ctx)) }
     var showParams by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
     var historyQuery by remember { mutableStateOf("") }
 
@@ -154,7 +157,7 @@ fun AiAssistantScreen() {
     var conversations by remember { mutableStateOf(ChatHistoryStore.load(ctx)) }
     var currentId by remember { mutableStateOf<Long?>(null) }
     val turns = remember { mutableStateListOf<ChatTurn>() }
-    val stats = remember { mutableStateListOf<String>() } // per assistant turn index-aligned by turn position
+    val stats = remember { mutableStateListOf<String>() }
     var input by remember { mutableStateOf("") }
     var generating by remember { mutableStateOf(false) }
     var streamText by remember { mutableStateOf("") }
@@ -228,7 +231,6 @@ fun AiAssistantScreen() {
     fun regenerate() {
         if (generating) return
         val lastUser = turns.lastOrNull { it.role == "user" } ?: return
-        // Buang jawaban terakhir lalu kirim ulang pertanyaan yang sama.
         if (turns.lastOrNull()?.role == "assistant") { turns.removeAt(turns.lastIndex); if (stats.isNotEmpty()) stats.removeAt(stats.lastIndex) }
         if (turns.lastOrNull()?.role == "user") turns.removeAt(turns.lastIndex)
         send(lastUser.text)
@@ -255,17 +257,23 @@ fun AiAssistantScreen() {
     val ramAvail = remember(mode, loadedName) { LocalModelStore.availRam(ctx) }
     val ramTotal = remember { LocalModelStore.totalRam(ctx) }
     val ctxUsed = remember(turns.size, streamText) { turns.sumOf { estTokens(it.text) } + estTokens(streamText) }
+    val activeModelLabel = if (mode == "LOKAL") loadedName.ifBlank { "belum ada model" } else AiSettings.modelName(ctx, provider)
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        PageIntro("Asisten AI", "Chat AI dua mode: API (Gemini/Claude/OpenAI-compatible) atau Lokal (model GGUF di HP, offline).")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(mode == "API", { mode = "API"; AiSettings.setMode(ctx, "API") }, { Text("Mode API") })
-            FilterChip(mode == "LOKAL", { mode = "LOKAL"; AiSettings.setMode(ctx, "LOKAL") }, { Text("Mode Lokal") })
-            Spacer(Modifier.weight(1f))
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // ---------- Kepala ----------
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Asisten AI", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(activeModelLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            TextButton({ showSettings = true }) { Text("Pengaturan") }
             TextButton({ showParams = true }) { Text("Parameter") }
             TextButton({ showHistory = true }) { Text("Riwayat") }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            FilterChip(mode == "API", { mode = "API"; AiSettings.setMode(ctx, "API") }, { Text("API") })
+            FilterChip(mode == "LOKAL", { mode = "LOKAL"; AiSettings.setMode(ctx, "LOKAL") }, { Text("Lokal") })
+            Spacer(Modifier.weight(1f))
             listOf("Chat", "Terjemah", "Jelaskan").forEachIndexed { i, label ->
                 FilterChip(tab == i, { tab = i }, { Text(label) })
             }
@@ -273,45 +281,48 @@ fun AiAssistantScreen() {
 
         when (tab) {
             1 -> { // Terjemah (Gemini)
-                MoraCard {
-                    SectionHeader("Terjemah (Gemini)", if (geminiKeySaved) "Kosongkan bahasa tujuan untuk otomatis ID <-> EN" else "Butuh kunci API Gemini — isi di tab Chat, Mode API, penyedia Gemini")
-                    OutlinedTextField(trInput, { trInput = it }, label = { Text("Teks") }, modifier = Modifier.fillMaxWidth().height(120.dp))
-                    OutlinedTextField(trLang, { trLang = it }, label = { Text("Bahasa tujuan (opsional, mis. Jepang)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button({ runGemini({ GeminiAi.translate(ctx, trInput, trLang.trim()) }) { trOutput = it } }, enabled = !busy && geminiKeySaved && trInput.isNotBlank()) { Text("Terjemahkan") }
-                        OutlinedButton({ clipboard.getText()?.text?.let { trInput = it } }) { Text("Tempel") }
-                    }
-                    if (busy) Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Menerjemahkan…") }
-                    if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodySmall)
-                    if (trOutput.isNotBlank()) {
-                        SelectionContainer { Text(trOutput, style = MaterialTheme.typography.bodyLarge) }
-                        OutlinedButton({ clipboard.setText(AnnotatedString(trOutput)) }) { Text("Salin hasil") }
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    MoraCard {
+                        SectionHeader("Terjemah (Gemini)", if (geminiKeySaved) "Kosongkan bahasa tujuan untuk otomatis ID <-> EN" else "Butuh kunci API Gemini — isi lewat Pengaturan, Mode API, penyedia Gemini")
+                        OutlinedTextField(trInput, { trInput = it }, label = { Text("Teks") }, modifier = Modifier.fillMaxWidth().height(120.dp))
+                        OutlinedTextField(trLang, { trLang = it }, label = { Text("Bahasa tujuan (opsional, mis. Jepang)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button({ runGemini({ GeminiAi.translate(ctx, trInput, trLang.trim()) }) { trOutput = it } }, enabled = !busy && geminiKeySaved && trInput.isNotBlank()) { Text("Terjemahkan") }
+                            OutlinedButton({ clipboard.getText()?.text?.let { trInput = it } }) { Text("Tempel") }
+                        }
+                        if (busy) Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Menerjemahkan…") }
+                        if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodySmall)
+                        if (trOutput.isNotBlank()) {
+                            SelectionContainer { Text(trOutput, style = MaterialTheme.typography.bodyLarge) }
+                            OutlinedButton({ clipboard.setText(AnnotatedString(trOutput)) }) { Text("Salin hasil") }
+                        }
                     }
                 }
             }
             2 -> { // Jelaskan (Gemini)
-                MoraCard {
-                    SectionHeader("Jelaskan dengan AI (Gemini)", "Izin, host, sinyal keamanan, pesan error, atau apa pun")
-                    OutlinedTextField(exInput, { exInput = it }, label = { Text("Yang ingin dijelaskan") }, modifier = Modifier.fillMaxWidth().height(100.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button({ runGemini({ GeminiAi.explain(ctx, exInput) }) { exOutput = it } }, enabled = !busy && geminiKeySaved && exInput.isNotBlank()) { Text("Jelaskan") }
-                        OutlinedButton({ clipboard.getText()?.text?.let { exInput = it } }) { Text("Tempel") }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("Izin lokasi", "Pelacak iklan", "DNS pribadi").forEach { contoh ->
-                            OutlinedButton({ exInput = contoh }) { Text(contoh) }
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    MoraCard {
+                        SectionHeader("Jelaskan dengan AI (Gemini)", "Izin, host, sinyal keamanan, pesan error, atau apa pun")
+                        OutlinedTextField(exInput, { exInput = it }, label = { Text("Yang ingin dijelaskan") }, modifier = Modifier.fillMaxWidth().height(100.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button({ runGemini({ GeminiAi.explain(ctx, exInput) }) { exOutput = it } }, enabled = !busy && geminiKeySaved && exInput.isNotBlank()) { Text("Jelaskan") }
+                            OutlinedButton({ clipboard.getText()?.text?.let { exInput = it } }) { Text("Tempel") }
                         }
-                    }
-                    if (busy) Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Meminta penjelasan…") }
-                    if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodySmall)
-                    if (exOutput.isNotBlank()) {
-                        SelectionContainer { Text(exOutput, style = MaterialTheme.typography.bodyLarge) }
-                        OutlinedButton({ clipboard.setText(AnnotatedString(exOutput)) }) { Text("Salin hasil") }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("Izin lokasi", "Pelacak iklan", "DNS pribadi").forEach { contoh ->
+                                OutlinedButton({ exInput = contoh }) { Text(contoh) }
+                            }
+                        }
+                        if (busy) Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Meminta penjelasan…") }
+                        if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodySmall)
+                        if (exOutput.isNotBlank()) {
+                            SelectionContainer { Text(exOutput, style = MaterialTheme.typography.bodyLarge) }
+                            OutlinedButton({ clipboard.setText(AnnotatedString(exOutput)) }) { Text("Salin hasil") }
+                        }
                     }
                 }
             }
-            else -> { // Chat
-                // Telemetri
+            else -> { // ---------- Chat ala Claude ----------
                 Text(
                     "RAM bebas ${"%.1f".format(ramAvail / 1073741824.0)} / ${"%.1f".format(ramTotal / 1073741824.0)} GB" +
                         (if (mode == "LOKAL") " · proses ${LocalEngine.processRssKb() / 1024} MB" else "") +
@@ -319,9 +330,116 @@ fun AiAssistantScreen() {
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                if (mode == "API") {
-                    MoraCard {
-                        SectionHeader("Pengaturan API", "Kunci hanya disimpan lokal di HP ini")
+                LazyColumn(state = listState, modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                    if (turns.isEmpty() && !generating) {
+                        item {
+                            Column(
+                                Modifier.fillMaxWidth().padding(top = 48.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(16.dp)
+                            ) {
+                                Text("Ada yang bisa dibantu?", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                                Text(
+                                    if (mode == "LOKAL") "Mode Lokal: jawaban dibuat model di HP ini, tanpa internet."
+                                    else "Mode API: jawaban dibuat ${provider.label} lewat internet.",
+                                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf("Jelaskan apa itu root Android", "Buatkan contoh kode Kotlin", "Ringkas: apa itu KernelSU?", "Terjemahkan 'selamat pagi' ke Jepang").forEach { s ->
+                                        OutlinedButton({ send(s) }, shape = RoundedCornerShape(16.dp)) { Text(s) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    items(turns.withIndex().toList(), key = { it.index }) { (idx, turn) ->
+                        if (turn.role == "user") {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surfaceVariant,
+                                    shape = RoundedCornerShape(20.dp),
+                                    modifier = Modifier.fillMaxWidth(0.85f)
+                                ) {
+                                    SelectionContainer {
+                                        Text(turn.text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
+                                    }
+                                }
+                            }
+                        } else {
+                            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                MessageBody(turn.text, streaming = false)
+                                val sIdx = turns.take(idx + 1).count { it.role == "assistant" } - 1
+                                stats.getOrNull(sIdx)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    TextButton({ clipboard.setText(AnnotatedString(turn.text)); Store.message = "Jawaban disalin" }) { Text("Salin") }
+                                    if (idx == turns.lastIndex) TextButton({ regenerate() }, enabled = !generating) { Icon(Icons.Filled.Refresh, null); Spacer(Modifier.width(4.dp)); Text("Ulangi") }
+                                }
+                            }
+                        }
+                    }
+                    if (generating) {
+                        item {
+                            Column(Modifier.fillMaxWidth()) {
+                                MessageBody(streamText, streaming = true)
+                            }
+                        }
+                    }
+                }
+                LaunchedEffect(turns.size, streamText) {
+                    val target = turns.size + if (generating) 1 else 0
+                    if (target > 0) listState.animateScrollToItem(target - 1)
+                }
+
+                // ---------- Kotak input ala Claude ----------
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(start = 16.dp, end = 6.dp, top = 2.dp, bottom = 2.dp)) {
+                        TextField(
+                            value = input, onValueChange = { input = it },
+                            placeholder = { Text(if (mode == "LOKAL" && loadedName.isBlank()) "Muat model dulu (Pengaturan)" else "Kirim pesan…") },
+                            colors = TextFieldDefaults.colors(
+                                focusedContainerColor = Color.Transparent,
+                                unfocusedContainerColor = Color.Transparent,
+                                focusedIndicatorColor = Color.Transparent,
+                                unfocusedIndicatorColor = Color.Transparent
+                            ),
+                            maxLines = 5,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (generating) {
+                            FilledTonalButton({
+                                if (mode == "LOKAL") LocalEngine.stop()
+                                genJob?.cancel(); generating = false
+                                if (streamText.isNotBlank()) {
+                                    turns.add(ChatTurn("assistant", streamText)); stats.add("dihentikan")
+                                }
+                                streamText = ""; persist()
+                            }, shape = RoundedCornerShape(18.dp)) { Text("Stop") }
+                        } else {
+                            Button({ send(input) }, enabled = input.isNotBlank(), shape = RoundedCornerShape(18.dp)) { Text("Kirim") }
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                    TextButton({ newChat() }) { Text("Chat baru") }
+                }
+            }
+        }
+    }
+
+    // ---------- Dialog Pengaturan (API / Lokal) ----------
+    if (showSettings) {
+        AlertDialog(
+            onDismissRequest = { showSettings = false },
+            title = { Text(if (mode == "API") "Pengaturan API" else "Model lokal (GGUF)") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (mode == "API") {
+                        Text("Kunci hanya disimpan lokal di HP ini.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             AiProvider.entries.forEach { p ->
                                 FilterChip(provider == p, {
@@ -365,10 +483,8 @@ fun AiAssistantScreen() {
                             },
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                    }
-                } else {
-                    MoraCard {
-                        SectionHeader("Model lokal (GGUF)", if (loadedName.isNotBlank()) "Aktif: $loadedName" else "Belum ada model dimuat")
+                    } else {
+                        Text(if (loadedName.isNotBlank()) "Aktif: $loadedName" else "Belum ada model dimuat", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (loadingModel) Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Memuat model…") }
                         ModelCatalog.MODELS.forEach { m ->
                             val f = LocalModelStore.file(ctx, m.fileName)
@@ -456,84 +572,13 @@ fun AiAssistantScreen() {
                         )
                     }
                 }
-
-                // Daftar pesan
-                LazyColumn(state = listState, modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (turns.isEmpty() && !generating) {
-                        item {
-                            MoraCard {
-                                Text("Ada yang bisa dibantu?", fontWeight = FontWeight.Bold)
-                                Text(
-                                    if (mode == "LOKAL") "Mode Lokal: jawaban dibuat model di HP ini, tanpa internet."
-                                    else "Mode API: jawaban dibuat ${provider.label} lewat internet.",
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    listOf("Jelaskan apa itu root Android", "Buatkan contoh kode Kotlin", "Ringkas: apa itu KernelSU?", "Terjemahkan 'selamat pagi' ke Jepang").forEach { s ->
-                                        FilterChip(false, { send(s) }, { Text(s) })
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    items(turns.withIndex().toList(), key = { it.index }) { (idx, turn) ->
-                        if (turn.role == "user") {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth(0.85f)) {
-                                    Column(Modifier.padding(12.dp)) {
-                                        Text("Kamu", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                        SelectionContainer { Text(turn.text, style = MaterialTheme.typography.bodyLarge) }
-                                    }
-                                }
-                            }
-                        } else {
-                            MoraCard {
-                                Text("AI", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                MessageBody(turn.text, streaming = false)
-                                val sIdx = turns.take(idx + 1).count { it.role == "assistant" } - 1
-                                stats.getOrNull(sIdx)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    TextButton({ clipboard.setText(AnnotatedString(turn.text)); Store.message = "Jawaban disalin" }) { Text("Salin") }
-                                    if (idx == turns.lastIndex) TextButton({ regenerate() }, enabled = !generating) { Icon(Icons.Filled.Refresh, null); Spacer(Modifier.width(4.dp)); Text("Ulangi") }
-                                }
-                            }
-                        }
-                    }
-                    if (generating) {
-                        item {
-                            MoraCard {
-                                Text("AI", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                MessageBody(streamText, streaming = true)
-                            }
-                        }
-                    }
-                }
-                LaunchedEffect(turns.size, streamText) {
-                    val target = turns.size + if (generating) 1 else 0
-                    if (target > 0) listState.animateScrollToItem(target - 1)
-                }
-
-                // Input
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(input, { input = it }, label = { Text(if (mode == "LOKAL" && loadedName.isBlank()) "Muat model dulu" else "Kirim pesan…") }, modifier = Modifier.weight(1f))
-                    if (generating) {
-                        Button({
-                            if (mode == "LOKAL") LocalEngine.stop()
-                            genJob?.cancel(); generating = false
-                            if (streamText.isNotBlank()) {
-                                turns.add(ChatTurn("assistant", streamText)); stats.add("dihentikan")
-                            }
-                            streamText = ""; persist()
-                        }) { Text("Stop") }
-                    } else {
-                        Button({ send(input) }, enabled = input.isNotBlank()) { Text("Kirim") }
-                    }
-                    OutlinedButton({ newChat() }) { Text("Baru") }
-                }
-            }
-        }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton({ showSettings = false }) { Text("Tutup") } }
+        )
     }
 
+    // ---------- Dialog Parameter ----------
     if (showParams) {
         var temp by remember { mutableFloatStateOf(params.temperature) }
         var topP by remember { mutableFloatStateOf(params.topP) }
@@ -580,6 +625,7 @@ fun AiAssistantScreen() {
         )
     }
 
+    // ---------- Dialog Riwayat ----------
     if (showHistory) {
         AlertDialog(
             onDismissRequest = { showHistory = false },
