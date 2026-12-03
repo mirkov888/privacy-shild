@@ -97,7 +97,7 @@ jobs:
         run: bash ./gradlew clean assembleRelease --no-daemon
 
       - name: Upload APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Mora-Shield-Phase16-APK
           path: |
