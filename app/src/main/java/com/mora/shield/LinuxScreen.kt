@@ -311,7 +311,8 @@ fun LinuxScreen() {
             "printf '%s\\n' 'geometry=1280x720' 'depth=24' 'localhost=no' > /root/.config/tigervnc/config; " +
             "printf '%s\\n' '#!/bin/sh' 'unset SESSION_MANAGER' 'unset DBUS_SESSION_BUS_ADDRESS' " +
             "'export XDG_RUNTIME_DIR=/tmp/runtime-root' 'mkdir -p \"\$XDG_RUNTIME_DIR\"' 'chmod 700 \"\$XDG_RUNTIME_DIR\"' " +
-            "'exec dbus-launch --exit-with-session $startCmd' > /root/.config/tigervnc/xstartup; " +
+            "'export TMPDIR=/tmp' " +
+            "'exec dbus-launch --exit-with-session sh -c \"xfconf-query -c xfwm4 -p /general/use_compositing -s false 2>/dev/null; exec $startCmd\"' > /root/.config/tigervnc/xstartup; " +
             "cp /root/.config/tigervnc/xstartup /root/.vnc/xstartup; " +
             "chmod +x /root/.config/tigervnc/xstartup /root/.vnc/xstartup; echo SETUP_OK"
 
@@ -387,7 +388,9 @@ fun LinuxScreen() {
             val r = "$LINUX_BASE/$id"
             Root.sh("chroot $r /bin/sh -c " + Root.quote(vncSetupInner(vncPasswordClean(), desktop.startCmd)))
             val inner = "export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root DISPLAY=:1; " +
-                "vncsession -kill :1 >/dev/null 2>&1; vncserver -kill :1 >/dev/null 2>&1; pkill -x Xvnc >/dev/null 2>&1; sleep 1; " +
+                "vncsession -kill :1 >/dev/null 2>&1; vncserver -kill :1 >/dev/null 2>&1; pkill -x Xvnc >/dev/null 2>&1; " +
+                "pkill -x xfce4-session >/dev/null 2>&1; pkill -x xfwm4 >/dev/null 2>&1; pkill -x xfdesktop >/dev/null 2>&1; pkill -x xfce4-panel >/dev/null 2>&1; " +
+                "pkill -x lxqt-session >/dev/null 2>&1; pkill -x mate-session >/dev/null 2>&1; pkill -x openbox >/dev/null 2>&1; sleep 1; " +
                 "rm -f /tmp/.X1-lock /tmp/.X11-unix/X1; " +
                 "if command -v Xvnc >/dev/null 2>&1; then " +
                 "nohup Xvnc :1 -geometry 1280x720 -depth 24 -rfbauth /root/.config/tigervnc/passwd -localhost no >/tmp/xvnc.log 2>&1 & " +
@@ -410,7 +413,7 @@ fun LinuxScreen() {
         busy = true
         thread {
             val r = "$LINUX_BASE/$id"
-            Root.sh("chroot $r /bin/sh -c " + Root.quote("export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root; vncsession -kill :1 >/dev/null 2>&1; vncserver -kill :1 >/dev/null 2>&1; pkill -x Xvnc 2>/dev/null; echo ok"))
+            Root.sh("chroot $r /bin/sh -c " + Root.quote("export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root; vncsession -kill :1 >/dev/null 2>&1; vncserver -kill :1 >/dev/null 2>&1; pkill -x Xvnc 2>/dev/null; pkill -x xfce4-session 2>/dev/null; pkill -x xfwm4 2>/dev/null; pkill -x xfdesktop 2>/dev/null; pkill -x xfce4-panel 2>/dev/null; pkill -x lxqt-session 2>/dev/null; pkill -x mate-session 2>/dev/null; pkill -x openbox 2>/dev/null; echo ok"))
             vncOn = Root.sh("ss -tln 2>/dev/null | grep -q ':5901 ' && echo 1 || echo 0").out.trim() == "1"
             status = "VNC dihentikan."
             busy = false
