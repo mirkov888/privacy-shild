@@ -47,6 +47,11 @@ Suite root & privasi untuk Android: anti-tracking, kontrol aplikasi dan modul, j
 - **Flash & Recovery** — flash image (termasuk kernel `boot.img`) ke partisi HP ini lewat root, backup partisi, pasang zip otomatis lewat recovery, menu reboot lengkap.
 - **Fastboot via OTG** — HP ini menjadi host fastboot untuk HP lain lewat kabel OTG: getvar, flash/erase/boot, reboot, unlock/lock bootloader, perintah manual.
 - **Linux (chroot)** — jalankan Debian, Ubuntu, Alpine, atau Arch Linux ARM di HP ini lewat chroot (kecepatan native), lengkap dengan shell, SSH, dan panduan VNC.
+- **Kernel & Performa** — tuning CPU (governor + frekuensi min/maks per cluster), GPU Adreno/KGSL, ZRAM, parameter VM, refresh rate, profil sekali ketuk (Hemat/Seimbang/Performa), dan terapkan saat boot.
+- **Game Space** — daftar game dengan mode Performa sekali ketuk dan pemulihan profil setelah bermain.
+- **Log Sistem** — penampil logcat & dmesg dengan filter, salin, dan simpan.
+- **Peluncur Aktivitas** — buka activity apa pun dari aplikasi terpasang lewat root.
+- **Widget & pintasan** — widget Performa, Aksi Cepat, dan Statistik Live di layar utama; pintasan tekan-lama ikon untuk Game Space, Kernel & Performa, Bersihkan RAM, dan Mode Performa.
 
 ## Pratinjau
 

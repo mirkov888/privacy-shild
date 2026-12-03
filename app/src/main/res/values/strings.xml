@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_performance_desc">Profil performa Mora Shield: Hemat, Seimbang, Performa</string>
+    <string name="widget_quick_desc">Aksi cepat: bersihkan RAM, refresh rate, terminal, Game Space</string>
+    <string name="widget_stats_desc">Statistik live: baterai, RAM, dan suhu</string>
+    <string name="shortcut_game_space">Game Space</string>
+    <string name="shortcut_game_space_long">Buka Game Space</string>
+    <string name="shortcut_kernel">Kernel &amp; Performa</string>
+    <string name="shortcut_kernel_long">Buka Kernel &amp; Performa</string>
+    <string name="shortcut_clear_ram">Bersihkan RAM</string>
+    <string name="shortcut_clear_ram_long">Bersihkan RAM sekarang</string>
+    <string name="shortcut_performance">Mode Performa</string>
+    <string name="shortcut_performance_long">Terapkan profil Performa</string>
+</resources>

@@ -3,6 +3,15 @@
 Semua perubahan penting Mora Shield dicatat di file ini.
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/) dan [Semantic Versioning](https://semver.org/lang/id/).
 
+## [Unreleased]
+
+### Ditambahkan
+- **Kernel & Performa**: governor + frekuensi min/maks CPU per cluster, tuning GPU (KGSL), ZRAM (ukuran + algoritma), parameter VM, kontrol refresh rate, profil Hemat/Seimbang/Performa, terapkan saat boot via `/data/adb/service.d`.
+- **Game Space**: deteksi game otomatis + tambah manual, main dengan profil Performa, pemulihan Seimbang.
+- **Log Sistem**: penampil logcat/dmesg dengan filter kata kunci, salin, simpan ke `/sdcard/MoraBackup`, bersihkan logcat.
+- **Peluncur Aktivitas**: buka activity apa pun (termasuk non-exported) lewat root `am start`.
+- Tiga widget layar utama (Performa, Aksi Cepat, Statistik Live) dan pintasan aplikasi (tekan lama ikon).
+
 ## [3.10.0] - 2026-12-03
 
 ### Ditambahkan

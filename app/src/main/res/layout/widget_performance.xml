@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="12dp"
+    android:background="@drawable/widget_bg">
+    <TextView android:id="@+id/widget_perf_status" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="Profil: Seimbang" android:textColor="#E1EAE3" android:textStyle="bold" android:textSize="14sp" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+        <Button android:id="@+id/widget_perf_battery" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Hemat" android:textSize="12sp" />
+        <Button android:id="@+id/widget_perf_balanced" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Seimbang" android:textSize="12sp" />
+        <Button android:id="@+id/widget_perf_performance" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Performa" android:textSize="12sp" />
+    </LinearLayout>
+    <TextView android:id="@+id/widget_perf_open" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="Buka Kernel &amp; Performa" android:textColor="#7FD9A6" android:textSize="12sp" />
+</LinearLayout>

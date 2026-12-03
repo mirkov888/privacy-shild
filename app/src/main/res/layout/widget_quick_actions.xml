@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="12dp"
+    android:background="@drawable/widget_bg">
+    <TextView android:id="@+id/widget_quick_status" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="Aksi cepat Mora Shield" android:textColor="#E1EAE3" android:textStyle="bold" android:textSize="14sp" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+        <Button android:id="@+id/widget_quick_ram" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Bersihkan RAM" android:textSize="12sp" />
+        <Button android:id="@+id/widget_quick_rr" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Refresh rate" android:textSize="12sp" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+        <Button android:id="@+id/widget_quick_terminal" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Terminal" android:textSize="12sp" />
+        <Button android:id="@+id/widget_quick_game" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Game Space" android:textSize="12sp" />
+    </LinearLayout>
+</LinearLayout>

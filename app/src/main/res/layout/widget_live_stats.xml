@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_stats_root"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="12dp"
+    android:background="@drawable/widget_bg">
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="Mora Shield — Statistik Live" android:textColor="#E1EAE3" android:textStyle="bold" android:textSize="14sp" />
+    <TextView android:id="@+id/widget_stats_battery" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="Baterai: —" android:textColor="#B9C9BE" android:textSize="13sp" />
+    <TextView android:id="@+id/widget_stats_ram" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="RAM: —" android:textColor="#B9C9BE" android:textSize="13sp" />
+    <TextView android:id="@+id/widget_stats_temp" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="Suhu: —" android:textColor="#B9C9BE" android:textSize="13sp" />
+    <TextView android:id="@+id/widget_stats_open" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="Buka Monitor" android:textColor="#7FD9A6" android:textSize="12sp" />
+</LinearLayout>

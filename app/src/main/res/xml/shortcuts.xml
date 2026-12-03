@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="game_space"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_game_space"
+        android:shortcutLongLabel="@string/shortcut_game_space_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.mora.shield"
+            android:targetClass="com.mora.shield.MainActivity">
+            <extra android:name="route" android:value="28" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="kernel"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_kernel"
+        android:shortcutLongLabel="@string/shortcut_kernel_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.mora.shield"
+            android:targetClass="com.mora.shield.MainActivity">
+            <extra android:name="route" android:value="27" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="clear_ram"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_clear_ram"
+        android:shortcutLongLabel="@string/shortcut_clear_ram_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.mora.shield"
+            android:targetClass="com.mora.shield.MainActivity">
+            <extra android:name="action" android:value="clear_ram" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="performance"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_performance"
+        android:shortcutLongLabel="@string/shortcut_performance_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.mora.shield"
+            android:targetClass="com.mora.shield.MainActivity">
+            <extra android:name="action" android:value="profile_performance" />
+        </intent>
+    </shortcut>
+</shortcuts>

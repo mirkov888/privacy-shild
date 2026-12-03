@@ -102,10 +102,31 @@ class MainActivity : ComponentActivity() {
         }
 
         // Menjalankan UI Material 3
+        handleShortcutIntent(intent)
         setContent {
             MoraTheme {
                 MoraApp()
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleShortcutIntent(intent)
+    }
+
+    /** Pintasan aplikasi & widget: extra "route" membuka layar, extra "action" menjalankan aksi. */
+    private fun handleShortcutIntent(intent: Intent?) {
+        if (intent == null) return
+        val route = intent.getIntExtra("route", -1)
+        if (route >= 0) Store.requestedTab = route
+        when (intent.getStringExtra("action")) {
+            "clear_ram" -> Thread { Store.message = KernelManager.clearRam() }.start()
+            "profile_performance" -> Thread {
+                KernelManager.applyProfile("performance")
+                Store.message = "Profil Performa diterapkan"
+            }.start()
         }
     }
 
@@ -192,6 +213,10 @@ fun MoraApp() {
         24 -> "Flash & Recovery"
         25 -> "Fastboot via OTG"
         26 -> "Linux (chroot)"
+        27 -> "Kernel & Performa"
+        28 -> "Game Space"
+        29 -> "Log Sistem"
+        30 -> "Peluncur Aktivitas"
         9 -> "Keamanan & Privasi"
         10 -> "Statistik Jaringan"
         else -> "Lainnya"
@@ -326,6 +351,10 @@ fun MoraApp() {
                         24 -> FlashScreen()
                         25 -> FastbootHostScreen()
                         26 -> LinuxScreen()
+                        27 -> KernelScreen()
+                        28 -> GameSpaceScreen()
+                        29 -> LogViewerScreen()
+                        30 -> ActivityLauncherScreen()
                         9 -> ActivityMonitorScreen(initialSection = "SECURITY")
                         10 -> ActivityMonitorScreen(initialSection = "NETWORK")
                     }
