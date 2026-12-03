@@ -6,6 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
@@ -13,7 +14,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -199,6 +202,7 @@ private fun downloadFile(url: String, dest: File, progress: (Int) -> Unit): Bool
 @Composable
 fun LinuxScreen() {
     val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
     val rootOk by produceState<Boolean?>(initialValue = null) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Root.available() }
     }
@@ -296,6 +300,10 @@ fun LinuxScreen() {
 
     fun vncSetupInner(pw: String, startCmd: String): String =
         "export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root; " +
+            "H=\$(hostname 2>/dev/null); [ -z \"\$H\" ] && H=localhost; " +
+            "grep -q \"\$H\" /etc/hosts 2>/dev/null || echo \"127.0.0.1 \$H\" >> /etc/hosts; " +
+            "grep -q localhost /etc/hosts 2>/dev/null || echo \"127.0.0.1 localhost\" >> /etc/hosts; " +
+            "mkdir -p /tmp/.X11-unix; chmod 1777 /tmp/.X11-unix; " +
             "mkdir -p /root/.vnc; " +
             "printf '%s' " + Root.quote(pw) + " | vncpasswd -f > /root/.vnc/passwd 2>/dev/null; " +
             "chmod 600 /root/.vnc/passwd; " +
@@ -319,12 +327,12 @@ fun LinuxScreen() {
             val r = "$LINUX_BASE/$id"
             val installInner = "export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root DEBIAN_FRONTEND=noninteractive; " +
                 "if command -v apt-get >/dev/null 2>&1; then " +
-                "apt-get update && apt-get install -y --no-install-recommends ${de.apt} tigervnc-standalone-server dbus-x11 fonts-dejavu-core; " +
+                "apt-get update && apt-get install -y --no-install-recommends ${de.apt} tigervnc-standalone-server dbus-x11 fonts-dejavu-core xauth; " +
                 "elif command -v apk >/dev/null 2>&1; then " +
                 "grep -q community /etc/apk/repositories || echo https://dl-cdn.alpinelinux.org/alpine/latest-stable/community >> /etc/apk/repositories; " +
-                "apk update && apk add ${de.apk} tigervnc dbus-x11 && (apk add font-dejavu || true); " +
+                "apk update && apk add ${de.apk} tigervnc dbus-x11 xauth && (apk add font-dejavu || true); " +
                 "elif command -v pacman >/dev/null 2>&1; then " +
-                "pacman -Syu --noconfirm && pacman -S --noconfirm --needed ${de.pacman} tigervnc dbus ttf-dejavu; " +
+                "pacman -Syu --noconfirm && pacman -S --noconfirm --needed ${de.pacman} tigervnc dbus ttf-dejavu xorg-xauth; " +
                 "else echo NOPKG; exit 1; fi; " +
                 "command -v ${de.startCmd} >/dev/null 2>&1 && command -v vncserver >/dev/null 2>&1 && echo INSTALL_OK || echo INSTALL_FAIL"
             val res = rootLongLinux("chroot $r /bin/sh -c " + Root.quote(installInner), 900)
@@ -345,6 +353,22 @@ fun LinuxScreen() {
         }
     }
 
+    /** Ambil diagnostik + log sesi TigerVNC dari dalam chroot ke area log (bisa disalin). */
+    fun fetchVncDiag(id: String) {
+        val r = "$LINUX_BASE/$id"
+        val inner = "export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root; " +
+            "echo '=== Diagnostik VNC ==='; " +
+            "echo -n 'hostname: '; hostname 2>&1; " +
+            "echo '--- /etc/hosts ---'; cat /etc/hosts 2>&1; " +
+            "echo '--- biner ---'; command -v vncserver Xvnc xauth ${desktop.startCmd} 2>&1; " +
+            "echo '--- /root/.vnc ---'; ls -la /root/.vnc 2>&1; " +
+            "echo '--- log sesi ~/.vnc/*.log (80 baris terakhir) ---'; tail -n 80 /root/.vnc/*.log 2>&1; " +
+            "echo '--- proses Xvnc ---'; ps aux 2>/dev/null | grep -i xvnc | grep -v grep || echo '(tidak ada Xvnc berjalan)'"
+        val res = Root.sh("chroot $r /bin/sh -c " + Root.quote(inner))
+        res.out.lines().filter { it.isNotBlank() }.forEach { vncLog.add(it) }
+        while (vncLog.size > 400) vncLog.removeAt(0)
+    }
+
     fun startVnc(id: String) {
         if (busy) return
         busy = true
@@ -363,8 +387,9 @@ fun LinuxScreen() {
             res.out.lines().filter { it.isNotBlank() }.takeLast(20).forEach { vncLog.add(it) }
             Thread.sleep(2000)
             vncOn = Root.sh("ss -tln 2>/dev/null | grep -q ':5901 ' && echo 1 || echo 0").out.trim() == "1"
+            if (!vncOn) fetchVncDiag(id)
             status = if (vncOn) "VNC berjalan di port 5901. Sambungkan aplikasi VNC Viewer ke ${deviceIp.ifBlank { "<IP HP>" }}:5901 dengan kata sandi \"${vncPasswordClean()}\"."
-            else "VNC gagal dimulai — lihat log di kartu Desktop."
+            else "VNC gagal dimulai — penyebabnya ada di log di bawah (bisa disalin)."
             busy = false
         }
     }
@@ -586,9 +611,11 @@ fun LinuxScreen() {
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 if (shellLog.isNotEmpty()) {
-                    Column(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState())) {
-                        shellLog.forEach { line ->
-                            Text(line, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
+                    SelectionContainer {
+                        Column(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState())) {
+                            shellLog.forEach { line ->
+                                Text(line, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
+                            }
                         }
                     }
                 }
@@ -614,7 +641,13 @@ fun LinuxScreen() {
                     }, enabled = !busy && cmdInput.isNotBlank()) { Text("Jalankan") }
                 }
                 if (shellLog.isNotEmpty()) {
-                    TextButton(onClick = { shellLog.clear() }) { Text("Bersihkan") }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = {
+                            clipboard.setText(AnnotatedString(shellLog.joinToString("\n")))
+                            Store.message = "Log shell disalin"
+                        }) { Text("Salin log") }
+                        TextButton(onClick = { shellLog.clear() }) { Text("Bersihkan") }
+                    }
                 }
             }
 
@@ -721,10 +754,25 @@ fun LinuxScreen() {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = {
+                        busy = true
+                        thread { if (ensureMounted(selId)) fetchVncDiag(selId); busy = false }
+                    }, enabled = !busy) { Text("Diagnostik + log sesi") }
+                    if (vncLog.isNotEmpty()) {
+                        TextButton(onClick = {
+                            clipboard.setText(AnnotatedString(vncLog.joinToString("\n")))
+                            Store.message = "Log disalin"
+                        }) { Text("Salin log") }
+                        TextButton(onClick = { vncLog.clear() }) { Text("Bersihkan") }
+                    }
+                }
                 if (vncLog.isNotEmpty()) {
-                    Column(Modifier.heightIn(max = 180.dp).verticalScroll(rememberScrollState())) {
-                        vncLog.takeLast(40).forEach { line ->
-                            Text(line, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
+                    SelectionContainer {
+                        Column(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState())) {
+                            vncLog.takeLast(80).forEach { line ->
+                                Text(line, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
+                            }
                         }
                     }
                 }
