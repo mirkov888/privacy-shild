@@ -15,7 +15,7 @@ object MoraAudioCtl {
             "[ -n \"\$d\" ] && [ -d \"\$d\" ] || { echo '{\"status\":\"error\",\"message\":\"module not found\"}'; exit 3; }; "
 
     private val SCRIPT_RE = Regex("[A-Za-z0-9_.-]+\\.sh")
-    private val ARGS_RE = Regex("[A-Za-z0-9_. -]*")
+    private val ARGS_RE = Regex("[A-Za-z0-9_. /-]*")
 
     /** Jalankan script yang dikenal di dalam modul; argumen sengaja dibatasi. */
     fun module(script: String, args: String = ""): Root.Result {

@@ -56,7 +56,11 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
+import org.json.JSONArray
+import org.json.JSONObject
 
 // =====================================================
 // JARINGAN & WiFi
@@ -369,6 +373,7 @@ fun NetworkToolsScreen() {
     var testUpMbps by remember { mutableStateOf<Double?>(null) }
     var testLiveMbps by remember { mutableStateOf<Double?>(null) }
     var testError by remember { mutableStateOf("") }
+    var speedHistory by remember { mutableStateOf(loadSpeedHistory(context)) }
 
     val rootOk = Store.rootOk == true
 
@@ -529,6 +534,15 @@ fun NetworkToolsScreen() {
                                     }
                                 }
                                 testPhase = "Selesai"
+                                val entry = SpeedEntry(
+                                    time = System.currentTimeMillis(),
+                                    pingMs = testPingMs ?: -1,
+                                    downMbps = testDownMbps ?: 0.0,
+                                    upMbps = testUpMbps ?: 0.0,
+                                    transport = link?.transport ?: "-"
+                                )
+                                speedHistory = (speedHistory + entry).takeLast(50)
+                                saveSpeedHistory(context, speedHistory)
                             } catch (e: Exception) {
                                 testError = "Tes gagal: ${e.message ?: "koneksi bermasalah"}"
                                 testPhase = ""
@@ -554,6 +568,56 @@ fun NetworkToolsScreen() {
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+        }
+
+        // ---------- Riwayat tes kecepatan ----------
+        if (speedHistory.isNotEmpty()) {
+            item {
+                MoraCard {
+                    Text("Riwayat tes kecepatan", fontWeight = FontWeight.SemiBold)
+                    val recent = speedHistory.takeLast(12)
+                    val maxMbps = recent.maxOf { maxOf(it.downMbps, it.upMbps) }.coerceAtLeast(1.0)
+                    val downColor = MaterialTheme.colorScheme.primary
+                    val upColor = MaterialTheme.colorScheme.tertiary
+                    Canvas(Modifier.fillMaxWidth().height(110.dp)) {
+                        val w = size.width
+                        val h = size.height
+                        val slot = w / recent.size.coerceAtLeast(1)
+                        val barWidth = slot * 0.32f
+                        recent.forEachIndexed { i, e ->
+                            val x = slot * i + slot * 0.14f
+                            val downH = (e.downMbps / maxMbps * h).toFloat().coerceAtLeast(2f)
+                            val upH = (e.upMbps / maxMbps * h).toFloat().coerceAtLeast(2f)
+                            drawRect(downColor, androidx.compose.ui.geometry.Offset(x, h - downH),
+                                androidx.compose.ui.geometry.Size(barWidth, downH))
+                            drawRect(upColor, androidx.compose.ui.geometry.Offset(x + barWidth + 2f, h - upH),
+                                androidx.compose.ui.geometry.Size(barWidth, upH))
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Text("■ Unduh", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        Text("■ Unggah", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
+                        Text("Maks " + String.format(Locale.US, "%.0f", maxMbps) + " Mbps",
+                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    val fmt = SimpleDateFormat("dd MMM HH:mm", Locale("id", "ID"))
+                    speedHistory.takeLast(5).reversed().forEach { e ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(fmt.format(Date(e.time)) + " · " + e.transport,
+                                style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                String.format(Locale.US, "↓%.1f ↑%.1f Mbps · %d ms", e.downMbps, e.upMbps, e.pingMs),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    OutlinedButton(onClick = {
+                        speedHistory = emptyList()
+                        saveSpeedHistory(context, emptyList())
+                    }) { Text("Hapus riwayat") }
+                }
             }
         }
 
@@ -816,4 +880,47 @@ fun NetworkToolsScreen() {
             }
         )
     }
+}
+
+/** Satu hasil tes kecepatan yang disimpan. */
+private data class SpeedEntry(
+    val time: Long,
+    val pingMs: Long,
+    val downMbps: Double,
+    val upMbps: Double,
+    val transport: String
+)
+
+private fun loadSpeedHistory(context: android.content.Context): List<SpeedEntry> {
+    val raw = context.getSharedPreferences("mora_speed_history", android.content.Context.MODE_PRIVATE)
+        .getString("entries", null) ?: return emptyList()
+    return try {
+        val arr = JSONArray(raw)
+        (0 until arr.length()).map { i ->
+            val o = arr.getJSONObject(i)
+            SpeedEntry(
+                time = o.optLong("t"),
+                pingMs = o.optLong("p", -1),
+                downMbps = o.optDouble("d"),
+                upMbps = o.optDouble("u"),
+                transport = o.optString("tr", "-")
+            )
+        }
+    } catch (_: Exception) {
+        emptyList()
+    }
+}
+
+private fun saveSpeedHistory(context: android.content.Context, entries: List<SpeedEntry>) {
+    val arr = JSONArray()
+    entries.forEach { e ->
+        arr.put(JSONObject()
+            .put("t", e.time)
+            .put("p", e.pingMs)
+            .put("d", e.downMbps)
+            .put("u", e.upMbps)
+            .put("tr", e.transport))
+    }
+    context.getSharedPreferences("mora_speed_history", android.content.Context.MODE_PRIVATE)
+        .edit().putString("entries", arr.toString()).apply()
 }

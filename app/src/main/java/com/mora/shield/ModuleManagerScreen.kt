@@ -34,7 +34,10 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 
 /** Satu modul root terpasang (KernelSU / Magisk / APatch). */
 private data class RootModule(
@@ -42,13 +45,23 @@ private data class RootModule(
     val id: String,
     val name: String,
     val version: String,
+    val versionCode: Int,
     val author: String,
     val description: String,
+    val updateJson: String,
     val disabled: Boolean,
     val pendingRemove: Boolean,
     val pendingUpdate: Boolean,
     val hasAction: Boolean,
     val hasWebUi: Boolean
+)
+
+/** Info update dari file updateJson modul (format standar Magisk/KernelSU). */
+private data class ModuleUpdate(
+    val version: String,
+    val versionCode: Int,
+    val zipUrl: String,
+    val changelog: String
 )
 
 /**
@@ -70,6 +83,9 @@ fun ModuleManagerScreen() {
     var confirmReboot by remember { mutableStateOf(false) }
     var installOutput by remember { mutableStateOf<String?>(null) }
     var actionOutput by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var updateStates by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var availableUpdates by remember { mutableStateOf<Map<String, ModuleUpdate>>(emptyMap()) }
+    var checkingUpdates by remember { mutableStateOf(false) }
 
     fun toast(text: String) {
         Store.message = text
@@ -84,6 +100,61 @@ fun ModuleManagerScreen() {
             installerCmd = detected.second
             modules = withContext(Dispatchers.IO) { listModules() }
             busy = false
+        }
+    }
+
+    fun checkModuleUpdate(module: RootModule) {
+        scope.launch {
+            updateStates = updateStates + (module.dir to "Memeriksa...")
+            val info = withContext(Dispatchers.IO) { fetchModuleUpdate(module.updateJson) }
+            when {
+                info == null -> updateStates = updateStates + (module.dir to "Gagal memeriksa update")
+                info.versionCode > module.versionCode -> {
+                    availableUpdates = availableUpdates + (module.dir to info)
+                    updateStates = updateStates + (module.dir to "Update tersedia: ${info.version}")
+                }
+                else -> updateStates = updateStates + (module.dir to "Sudah versi terbaru")
+            }
+        }
+    }
+
+    fun checkAllUpdates() {
+        val targets = modules.filter { it.updateJson.isNotBlank() }
+        if (targets.isEmpty()) {
+            toast("Tidak ada modul dengan updateJson")
+            return
+        }
+        checkingUpdates = true
+        scope.launch {
+            targets.forEach { module ->
+                val info = withContext(Dispatchers.IO) { fetchModuleUpdate(module.updateJson) }
+                when {
+                    info == null -> updateStates = updateStates + (module.dir to "Gagal memeriksa update")
+                    info.versionCode > module.versionCode -> {
+                        availableUpdates = availableUpdates + (module.dir to info)
+                        updateStates = updateStates + (module.dir to "Update tersedia: ${info.version}")
+                    }
+                    else -> updateStates = updateStates + (module.dir to "Sudah versi terbaru")
+                }
+            }
+            checkingUpdates = false
+        }
+    }
+
+    fun downloadAndInstall(module: RootModule, update: ModuleUpdate) {
+        busy = true
+        status = "Mengunduh update ${module.name}..."
+        scope.launch {
+            val file = withContext(Dispatchers.IO) {
+                runCatching {
+                    val target = File(context.cacheDir, "module_update_${module.id}.zip")
+                    downloadFile(update.zipUrl, target)
+                    target
+                }.getOrNull()
+            }
+            busy = false
+            status = ""
+            if (file != null) pendingZip = file else toast("Gagal mengunduh update")
         }
     }
 
@@ -145,6 +216,9 @@ fun ModuleManagerScreen() {
                     )
                 }
                 OutlinedButton(onClick = { confirmReboot = true }, enabled = !busy) { Text("Reboot sekarang") }
+                OutlinedButton(onClick = { checkAllUpdates() }, enabled = !busy && !checkingUpdates) {
+                    Text(if (checkingUpdates) "Memeriksa update..." else "Cek semua update modul")
+                }
                 if (status.isNotBlank()) {
                     Text(status, style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -206,6 +280,29 @@ fun ModuleManagerScreen() {
                 }
                 Text(module.dir, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (module.updateJson.isNotBlank()) {
+                    val update = availableUpdates[module.dir]
+                    val state = updateStates[module.dir]
+                    if (state != null) {
+                        Text(state, style = MaterialTheme.typography.bodySmall,
+                            color = if (update != null) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (update != null && update.changelog.isNotBlank()) {
+                        Text(update.changelog, style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { checkModuleUpdate(module) }, enabled = !busy) {
+                            Text("Cek update")
+                        }
+                        if (update != null) {
+                            Button(onClick = { downloadAndInstall(module, update) }, enabled = !busy && installerCmd != null) {
+                                Text("Unduh & pasang ${update.version}")
+                            }
+                        }
+                    }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (module.disabled) {
                         Button(onClick = {
@@ -421,8 +518,10 @@ private fun listModules(): List<RootModule> {
                 id = props["id"] ?: d.trimEnd('/').substringAfterLast('/'),
                 name = props["name"] ?: "",
                 version = props["version"] ?: "",
+                versionCode = props["versionCode"]?.toIntOrNull() ?: 0,
                 author = props["author"] ?: "",
                 description = props["description"] ?: "",
+                updateJson = props["updateJson"] ?: "",
                 disabled = disabled,
                 pendingRemove = remove,
                 pendingUpdate = update,
@@ -458,4 +557,40 @@ private fun listModules(): List<RootModule> {
     }
     flush()
     return result.distinctBy { it.dir }.sortedBy { it.name.lowercase() }
+}
+
+/** Ambil info update dari URL updateJson modul. Null bila gagal. */
+private fun fetchModuleUpdate(url: String): ModuleUpdate? {
+    return try {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        conn.connectTimeout = 15000
+        conn.readTimeout = 15000
+        conn.instanceFollowRedirects = true
+        conn.setRequestProperty("User-Agent", "MoraShield")
+        val text = conn.inputStream.bufferedReader().use { it.readText() }
+        conn.disconnect()
+        val j = JSONObject(text)
+        ModuleUpdate(
+            version = j.optString("version", "?"),
+            versionCode = j.optInt("versionCode", 0),
+            zipUrl = j.optString("zipUrl", ""),
+            changelog = j.optString("changelog", "")
+        ).takeIf { it.zipUrl.isNotBlank() }
+    } catch (_: Exception) {
+        null
+    }
+}
+
+/** Unduh file dari URL ke target (mengikuti redirect). */
+private fun downloadFile(url: String, target: File) {
+    val conn = URL(url).openConnection() as HttpURLConnection
+    conn.connectTimeout = 20000
+    conn.readTimeout = 60000
+    conn.instanceFollowRedirects = true
+    conn.setRequestProperty("User-Agent", "MoraShield")
+    conn.inputStream.use { input ->
+        target.outputStream().use { output -> input.copyTo(output) }
+    }
+    conn.disconnect()
+    check(target.length() > 0) { "File kosong" }
 }

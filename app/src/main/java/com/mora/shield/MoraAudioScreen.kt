@@ -5,6 +5,8 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
+import java.io.File
 import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioManager
@@ -102,6 +104,40 @@ fun MoraAudioScreen() {
     var convSelected by remember { mutableStateOf("") }
     var convError by remember { mutableStateOf<String?>(null) }
 
+    val irsPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                val copied = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val rawName = uri.lastPathSegment?.substringAfterLast('/') ?: "imported.irs"
+                        var safeName = rawName.replace(Regex("[^A-Za-z0-9._-]"), "_")
+                        if (!safeName.endsWith(".irs", ignoreCase = true)) safeName += ".irs"
+                        val target = File(context.cacheDir, safeName)
+                        context.contentResolver.openInputStream(uri)?.use { input ->
+                            target.outputStream().use { output -> input.copyTo(output) }
+                        } ?: throw IllegalStateException("Tidak bisa membaca file")
+                        target
+                    }.getOrNull()
+                }
+                if (copied == null) {
+                    Store.message = "Gagal membaca file IRS"
+                } else {
+                    val r = withContext(Dispatchers.IO) {
+                        MoraAudioCtl.module("convolver_ctl.sh", "import " + copied.absolutePath)
+                    }
+                    val ok = MoraAudioCtl.success(r) || MoraAudioCtl.lastJson(r.out)?.has("files") == true
+                    Store.message = if (ok) "IRS ${copied.name} diimpor" else "Gagal mengimpor IRS"
+                    if (ok) {
+                        val conv = withContext(Dispatchers.IO) { convolverList() }
+                        convFiles = conv.first
+                        convSelected = conv.second
+                        convError = conv.third
+                    }
+                }
+            }
+        }
+    }
+
     var logText by remember { mutableStateOf("Ketuk Lihat log untuk membaca log module.") }
     var confirmBackup by remember { mutableStateOf<String?>(null) } // "export" / "import"
 
@@ -117,6 +153,11 @@ fun MoraAudioScreen() {
     var listenSeconds by remember { mutableStateOf(0) }
     var trackCount by remember { mutableStateOf(0) }
     var recentTracks by remember { mutableStateOf<List<String>>(emptyList()) }
+
+    // Statistik dengar total (persisten antar-sesi)
+    var totalListenSeconds by remember { mutableStateOf(loadAudioStats(context).first) }
+    var totalTrackCount by remember { mutableStateOf(loadAudioStats(context).second) }
+    var allRecentTracks by remember { mutableStateOf(loadAudioStats(context).third) }
 
     // EQ RySound yang sedang aktif (dibaca dari settings.json)
     var liveEq by remember { mutableStateOf<List<Float>>(emptyList()) }
@@ -253,12 +294,21 @@ fun MoraAudioScreen() {
                     }
                     nowState = "Status: $label  •  ${selected.packageName}"
                     // Statistik sesi: hitung detik dengar + lagu yang berganti.
-                    if (st == PlaybackState.STATE_PLAYING) listenSeconds++
+                    if (st == PlaybackState.STATE_PLAYING) {
+                        listenSeconds++
+                        totalListenSeconds++
+                        if (tick % 15 == 0) {
+                            saveAudioStats(context, totalListenSeconds, totalTrackCount, allRecentTracks)
+                        }
+                    }
                     val trackKey = "$title|$artist"
                     if (trackKey != lastTrackKey && title != selected.packageName) {
                         lastTrackKey = trackKey
                         trackCount++
+                        totalTrackCount++
                         recentTracks = (listOf("$title — $artist") + recentTracks).take(5)
+                        allRecentTracks = (listOf("$title — $artist") + allRecentTracks).take(10)
+                        saveAudioStats(context, totalListenSeconds, totalTrackCount, allRecentTracks)
                     }
                 }
                 val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -430,19 +480,24 @@ fun MoraAudioScreen() {
                 item { SpectrumCard() }
                 item {
                     MoraCard {
-                        SectionHeader("Statistik dengar (sesi ini)")
+                        SectionHeader("Statistik dengar")
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            StatTile("Waktu dengar", formatDuration(listenSeconds), Modifier.weight(1f))
-                            StatTile("Lagu diputar", trackCount.toString(), Modifier.weight(1f))
+                            StatTile("Total waktu dengar", formatDuration(totalListenSeconds.toInt()), Modifier.weight(1f))
+                            StatTile("Total lagu", totalTrackCount.toString(), Modifier.weight(1f))
                         }
-                        if (recentTracks.isNotEmpty()) {
+                        Text(
+                            "Sesi ini: " + formatDuration(listenSeconds) + " · " + trackCount + " lagu",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (allRecentTracks.isNotEmpty()) {
                             Text("Terakhir diputar:", style = MaterialTheme.typography.labelLarge)
-                            recentTracks.forEach { track ->
+                            allRecentTracks.take(5).forEach { track ->
                                 Text("• $track", style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
-                        Text("Dihitung dari sesi media yang aktif selama layar ini terbuka.",
+                        Text("Total tersimpan di aplikasi dan terakumulasi tiap layar ini terbuka saat musik diputar.",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
@@ -704,7 +759,7 @@ fun MoraAudioScreen() {
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             convFiles.isEmpty() -> Text(
-                                "Belum ada file IRS. Impor lewat WebUI modul.",
+                                "Belum ada file IRS. Impor lewat tombol di bawah.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -738,8 +793,26 @@ fun MoraAudioScreen() {
                                     Text(file, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f),
                                         style = MaterialTheme.typography.bodyMedium)
                                     if (active) StatusChip("Aktif")
+                                    TextButton(onClick = {
+                                        scope.launch {
+                                            val r = withContext(Dispatchers.IO) {
+                                                MoraAudioCtl.module("convolver_ctl.sh", "del $file")
+                                            }
+                                            val ok = MoraAudioCtl.success(r) || MoraAudioCtl.lastJson(r.out)?.has("files") == true
+                                            toast(if (ok) "IRS $file dihapus" else "Gagal menghapus IRS")
+                                            if (ok) {
+                                                val conv = withContext(Dispatchers.IO) { convolverList() }
+                                                convFiles = conv.first
+                                                convSelected = conv.second
+                                                convError = conv.third
+                                            }
+                                        }
+                                    }, enabled = !busy) { Text("Hapus") }
                                 }
                             }
+                        }
+                        Button(onClick = { irsPicker.launch(arrayOf("*/*")) }, enabled = !busy) {
+                            Text("Impor file .irs")
                         }
                         OutlinedButton(onClick = {
                             scope.launch {
@@ -759,7 +832,7 @@ fun MoraAudioScreen() {
                                 convError = conv.third
                             }
                         }, enabled = !busy) { Text("Matikan convolver") }
-                        Text("Ketuk file untuk memilih. Impor file .irs baru lewat WebUI modul. File terpilih disalin ke folder Kernel ViPER.",
+                        Text("Ketuk file untuk memilih. File terpilih disalin ke folder Kernel ViPER.",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
@@ -1326,4 +1399,26 @@ private fun formatDuration(totalSeconds: Int): String {
         m > 0 -> "${m}m ${s}d"
         else -> "${s}d"
     }
+}
+
+/** Statistik dengar persisten: Triple(totalDetik, totalLagu, laguTerakhir). */
+private fun loadAudioStats(context: Context): Triple<Long, Int, List<String>> {
+    val p = context.getSharedPreferences("mora_audio_stats", Context.MODE_PRIVATE)
+    val recent = try {
+        val arr = org.json.JSONArray(p.getString("recent", "[]") ?: "[]")
+        (0 until arr.length()).map { arr.optString(it) }
+    } catch (_: Exception) {
+        emptyList()
+    }
+    return Triple(p.getLong("seconds", 0L), p.getInt("tracks", 0), recent)
+}
+
+private fun saveAudioStats(context: Context, seconds: Long, tracks: Int, recent: List<String>) {
+    val arr = org.json.JSONArray()
+    recent.forEach { arr.put(it) }
+    context.getSharedPreferences("mora_audio_stats", Context.MODE_PRIVATE).edit()
+        .putLong("seconds", seconds)
+        .putInt("tracks", tracks)
+        .putString("recent", arr.toString())
+        .apply()
 }
