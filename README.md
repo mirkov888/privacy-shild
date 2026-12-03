@@ -48,6 +48,17 @@ Suite root & privasi untuk Android: anti-tracking, kontrol aplikasi dan modul, j
 - **Fastboot via OTG** — HP ini menjadi host fastboot untuk HP lain lewat kabel OTG: getvar, flash/erase/boot, reboot, unlock/lock bootloader, perintah manual.
 - **Linux (chroot)** — jalankan Debian, Ubuntu, Alpine, atau Arch Linux ARM di HP ini lewat chroot (kecepatan native), lengkap dengan shell, SSH, dan panduan VNC.
 
+## Pratinjau
+
+<p align="center">
+  <img src="assets/preview-home.png" alt="Beranda" width="24%">
+  <img src="assets/preview-network.png" alt="Jaringan & WiFi" width="24%">
+  <img src="assets/preview-audio.png" alt="Mora Audio" width="24%">
+  <img src="assets/preview-linux.png" alt="Linux (chroot)" width="24%">
+</p>
+
+<p align="center"><i>Ilustrasi antarmuka Mora Shield.</i></p>
+
 ## Unduh
 
 APK terbaru dibangun otomatis oleh GitHub Actions pada setiap push ke `main`:
