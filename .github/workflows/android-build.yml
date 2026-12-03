@@ -36,7 +36,7 @@ jobs:
         run: |
           set -euo pipefail
           git clone --quiet https://github.com/mirkov888/mora-rust-android.git "$RUNNER_TEMP/mora-rust-android"
-          git -C "$RUNNER_TEMP/mora-rust-android" checkout --detach 4613c0bdb3b992e05e62b38287101c07ce8ad512
+          git -C "$RUNNER_TEMP/mora-rust-android" checkout --detach ea0bb2bfb6bc7953ae11beb09f20085cbeeb2c18
 
       - name: Validate Mora Rust Core
         working-directory: ${{ runner.temp }}/mora-rust-android
