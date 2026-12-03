@@ -363,10 +363,12 @@ fun LinuxScreen() {
             "echo '=== Diagnostik VNC ==='; " +
             "echo -n 'hostname: '; hostname 2>&1; " +
             "echo '--- /etc/hosts ---'; cat /etc/hosts 2>&1; " +
-            "echo '--- biner ---'; command -v vncserver vncsession Xvnc xauth ${desktop.startCmd} 2>&1; " +
+            "echo '--- biner ---'; for b in vncserver vncsession Xvnc xauth ${desktop.startCmd}; do command -v \$b || echo \"\$b: TIDAK ADA\"; done; " +
             "echo '--- /root/.config/tigervnc ---'; ls -la /root/.config/tigervnc 2>&1; " +
             "echo '--- /root/.vnc ---'; ls -la /root/.vnc 2>&1; " +
             "echo '--- log sesi (80 baris terakhir) ---'; tail -n 80 /root/.config/tigervnc/*.log /root/.vnc/*.log 2>&1; " +
+            "echo '--- /tmp/xvnc.log ---'; cat /tmp/xvnc.log 2>&1; " +
+            "echo '--- /tmp/xstartup.log ---'; cat /tmp/xstartup.log 2>&1; " +
             "echo '--- proses Xvnc ---'; ps aux 2>/dev/null | grep -i xvnc | grep -v grep || echo '(tidak ada Xvnc berjalan)'"
         val res = Root.sh("chroot $r /bin/sh -c " + Root.quote(inner))
         res.out.lines().filter { it.isNotBlank() }.forEach { vncLog.add(it) }
@@ -384,9 +386,13 @@ fun LinuxScreen() {
             }
             val r = "$LINUX_BASE/$id"
             Root.sh("chroot $r /bin/sh -c " + Root.quote(vncSetupInner(vncPasswordClean(), desktop.startCmd)))
-            val inner = "export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root; " +
-                "vncsession -kill :1 >/dev/null 2>&1; vncserver -kill :1 >/dev/null 2>&1; rm -f /tmp/.X1-lock /tmp/.X11-unix/X1; " +
-                "if command -v vncsession >/dev/null 2>&1; then vncsession root :1; " +
+            val inner = "export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root DISPLAY=:1; " +
+                "vncsession -kill :1 >/dev/null 2>&1; vncserver -kill :1 >/dev/null 2>&1; pkill -x Xvnc >/dev/null 2>&1; sleep 1; " +
+                "rm -f /tmp/.X1-lock /tmp/.X11-unix/X1; " +
+                "if command -v Xvnc >/dev/null 2>&1; then " +
+                "nohup Xvnc :1 -geometry 1280x720 -depth 24 -rfbauth /root/.config/tigervnc/passwd -localhost no >/tmp/xvnc.log 2>&1 & " +
+                "sleep 2; nohup /root/.config/tigervnc/xstartup >/tmp/xstartup.log 2>&1 & sleep 1; echo XVNC_STARTED; " +
+                "elif command -v vncsession >/dev/null 2>&1; then vncsession root :1; " +
                 "else vncserver :1 -geometry 1280x720 -depth 24 -localhost no; fi"
             val res = Root.sh("chroot $r /bin/sh -c " + Root.quote(inner))
             res.out.lines().filter { it.isNotBlank() }.takeLast(20).forEach { vncLog.add(it) }
