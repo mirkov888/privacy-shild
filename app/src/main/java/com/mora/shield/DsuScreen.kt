@@ -304,6 +304,37 @@ fun DsuScreen() {
                 }
             }
 
+            // ---------- Unduh GSI populer ----------
+            MoraCard {
+                Text("Unduh GSI populer", fontWeight = FontWeight.Bold)
+                Text(
+                    "Pilih varian yang sesuai tipe perangkatmu (${if (i.abUpdate) "arm64-ab" else "arm64-a"}). GMS = dengan Google Apps, Vanilla = tanpa. Berkas .xz harus diekstrak dulu menjadi .img.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                val gsiSources = listOf(
+                    Triple("Daftar GSI lengkap (TrebleDroid)", "Semua ROM & versi Android: LineageOS, crDroid, PixelOS, Evolution X, dll.", "https://github.com/TrebleDroid/treble_experimentations/wiki/Generic-System-Image-%28GSI%29-list"),
+                    Triple("LineageOS GSI (Andy Yan)", "Build LineageOS klasik untuk semua arsitektur (.xz, ekstrak dulu)", "https://sourceforge.net/projects/andyyan-gsi/files/"),
+                    Triple("Google GSI resmi (AOSP)", "GSI resmi Google, dengan atau tanpa GMS", "https://developer.android.com/topic/generic-system-image/releases?hl=en&authuser=00"),
+                    Triple("Panduan + tautan unduhan (DroidWin)", "Tautan LineageOS, crDroid, PixelOS, DerpFest, RisingOS, dll. + panduan pasang", "https://droidwin.com/how-to-download-install-android-16-gsi-with-without-twrp/")
+                )
+                gsiSources.forEach { (name, desc, url) ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            Text(desc, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        TextButton(onClick = {
+                            try {
+                                context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(url)))
+                            } catch (e: Exception) {
+                                status = "Tidak bisa membuka tautan: ${e.message}"
+                            }
+                        }) { Text("Buka") }
+                    }
+                }
+            }
+
             // ---------- Kelola DSU ----------
             MoraCard {
                 Text("Kelola sistem kedua", fontWeight = FontWeight.Bold)
