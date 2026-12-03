@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -47,6 +48,15 @@ private fun rootLongLinux(script: String, timeoutSec: Long = 900): Root.Result =
 } catch (e: Exception) {
     Root.Result(-1, e.message ?: "su tidak tersedia")
 }
+
+private data class DesktopEnv(val id: String, val label: String, val startCmd: String, val apt: String, val apk: String, val pacman: String)
+
+private val DESKTOPS = listOf(
+    DesktopEnv("xfce", "XFCE4", "startxfce4", "xfce4 xfce4-terminal", "xfce4", "xfce4"),
+    DesktopEnv("lxqt", "LXQt", "startlxqt", "lxqt", "lxqt-desktop", "lxqt"),
+    DesktopEnv("mate", "MATE", "mate-session", "mate-desktop-environment", "mate-desktop-environment", "mate"),
+    DesktopEnv("openbox", "Openbox", "openbox-session", "openbox", "openbox", "openbox")
+)
 
 private data class DistroCatalog(val id: String, val name: String, val desc: String, val url: String, val xz: Boolean)
 
@@ -202,7 +212,8 @@ fun LinuxScreen() {
     val shellLog = remember { mutableStateListOf<String>() }
     var sshOn by remember { mutableStateOf(false) }
     var vncOn by remember { mutableStateOf(false) }
-    var xfceInstalled by remember { mutableStateOf(false) }
+    var desktop by remember { mutableStateOf(DESKTOPS[0]) }
+    var desktopInstalled by remember { mutableStateOf(false) }
     var vncPassword by remember { mutableStateOf((1..8).map { "abcdefghjkmnpqrstuvwxyz23456789".random() }.joinToString("")) }
     val vncLog = remember { mutableStateListOf<String>() }
     var deviceIp by remember { mutableStateOf("") }
@@ -221,7 +232,7 @@ fun LinuxScreen() {
             sshOn = Root.sh("ss -tln 2>/dev/null | grep -q ':8022 ' && echo 1 || echo 0").out.trim() == "1"
             vncOn = Root.sh("ss -tln 2>/dev/null | grep -q ':5901 ' && echo 1 || echo 0").out.trim() == "1"
             selected?.let { id ->
-                xfceInstalled = Root.sh("test -x $LINUX_BASE/$id/usr/bin/startxfce4 && echo 1 || echo 0").out.trim() == "1"
+                desktopInstalled = Root.sh("test -x $LINUX_BASE/$id/usr/bin/${desktop.startCmd} && echo 1 || echo 0").out.trim() == "1"
             }
             busy = false
         }
@@ -229,10 +240,10 @@ fun LinuxScreen() {
 
     LaunchedEffect(rootOk) { if (rootOk == true) refresh() }
 
-    LaunchedEffect(selected) {
+    LaunchedEffect(selected, desktop) {
         val id = selected ?: return@LaunchedEffect
         thread {
-            xfceInstalled = Root.sh("test -x $LINUX_BASE/$id/usr/bin/startxfce4 && echo 1 || echo 0").out.trim() == "1"
+            desktopInstalled = Root.sh("test -x $LINUX_BASE/$id/usr/bin/${desktop.startCmd} && echo 1 || echo 0").out.trim() == "1"
             vncOn = Root.sh("ss -tln 2>/dev/null | grep -q ':5901 ' && echo 1 || echo 0").out.trim() == "1"
         }
     }
@@ -283,21 +294,22 @@ fun LinuxScreen() {
 
     fun vncPasswordClean(): String = vncPassword.filter { it.isLetterOrDigit() }.take(8).ifBlank { "morashield" }
 
-    fun vncSetupInner(pw: String): String =
+    fun vncSetupInner(pw: String, startCmd: String): String =
         "export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root; " +
             "mkdir -p /root/.vnc; " +
             "printf '%s' " + Root.quote(pw) + " | vncpasswd -f > /root/.vnc/passwd 2>/dev/null; " +
             "chmod 600 /root/.vnc/passwd; " +
             "printf '%s\\n' '#!/bin/sh' 'unset SESSION_MANAGER' 'unset DBUS_SESSION_BUS_ADDRESS' " +
             "'export XDG_RUNTIME_DIR=/tmp/runtime-root' 'mkdir -p \"\$XDG_RUNTIME_DIR\"' 'chmod 700 \"\$XDG_RUNTIME_DIR\"' " +
-            "'exec dbus-launch --exit-with-session startxfce4' > /root/.vnc/xstartup; " +
+            "'exec dbus-launch --exit-with-session $startCmd' > /root/.vnc/xstartup; " +
             "chmod +x /root/.vnc/xstartup; echo SETUP_OK"
 
-    fun installXfceVnc(id: String) {
+    fun installDesktopVnc(id: String) {
         if (busy) return
         busy = true
         vncLog.clear()
-        status = "Memasang XFCE4 + VNC di $id… (unduhan ±300 MB, bisa 5–15 menit — jangan tutup aplikasi)"
+        val de = desktop
+        status = "Memasang ${de.label} + VNC di $id… (unduhan ±300 MB, bisa 5–15 menit — jangan tutup aplikasi)"
         thread {
             if (!ensureMounted(id)) {
                 status = "Gagal mount chroot."
@@ -307,27 +319,27 @@ fun LinuxScreen() {
             val r = "$LINUX_BASE/$id"
             val installInner = "export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root DEBIAN_FRONTEND=noninteractive; " +
                 "if command -v apt-get >/dev/null 2>&1; then " +
-                "apt-get update && apt-get install -y --no-install-recommends xfce4 xfce4-terminal tigervnc-standalone-server dbus-x11 fonts-dejavu-core; " +
+                "apt-get update && apt-get install -y --no-install-recommends ${de.apt} tigervnc-standalone-server dbus-x11 fonts-dejavu-core; " +
                 "elif command -v apk >/dev/null 2>&1; then " +
                 "grep -q community /etc/apk/repositories || echo https://dl-cdn.alpinelinux.org/alpine/latest-stable/community >> /etc/apk/repositories; " +
-                "apk update && apk add xfce4 tigervnc dbus && (apk add font-dejavu || true); " +
+                "apk update && apk add ${de.apk} tigervnc dbus-x11 && (apk add font-dejavu || true); " +
                 "elif command -v pacman >/dev/null 2>&1; then " +
-                "pacman -Syu --noconfirm && pacman -S --noconfirm --needed xfce4 tigervnc dbus ttf-dejavu; " +
+                "pacman -Syu --noconfirm && pacman -S --noconfirm --needed ${de.pacman} tigervnc dbus ttf-dejavu; " +
                 "else echo NOPKG; exit 1; fi; " +
-                "command -v startxfce4 >/dev/null 2>&1 && command -v vncserver >/dev/null 2>&1 && echo INSTALL_OK || echo INSTALL_FAIL"
+                "command -v ${de.startCmd} >/dev/null 2>&1 && command -v vncserver >/dev/null 2>&1 && echo INSTALL_OK || echo INSTALL_FAIL"
             val res = rootLongLinux("chroot $r /bin/sh -c " + Root.quote(installInner), 900)
             res.out.lines().filter { it.isNotBlank() }.takeLast(60).forEach { vncLog.add(it) }
             if (!res.out.contains("INSTALL_OK")) {
                 status = if (res.out.contains("NOPKG")) "Manajer paket distro ini tidak dikenali (butuh apt/apk/pacman)."
-                else "Pemasangan XFCE4+VNC gagal — lihat log di kartu Desktop."
+                else "Pemasangan ${de.label}+VNC gagal — lihat log di kartu Desktop."
                 busy = false
                 refresh()
                 return@thread
             }
-            val setup = Root.sh("chroot $r /bin/sh -c " + Root.quote(vncSetupInner(vncPasswordClean())))
-            xfceInstalled = true
-            status = if (setup.out.contains("SETUP_OK")) "XFCE4 + VNC terpasang. Ketuk \"Jalankan VNC\" untuk memulai desktop."
-            else "XFCE terpasang, tetapi pengaturan VNC gagal.\n${setup.out.take(300)}"
+            val setup = Root.sh("chroot $r /bin/sh -c " + Root.quote(vncSetupInner(vncPasswordClean(), de.startCmd)))
+            desktopInstalled = true
+            status = if (setup.out.contains("SETUP_OK")) "${de.label} + VNC terpasang. Ketuk \"Jalankan VNC\" untuk memulai desktop."
+            else "${de.label} terpasang, tetapi pengaturan VNC gagal.\n${setup.out.take(300)}"
             busy = false
             refresh()
         }
@@ -343,7 +355,7 @@ fun LinuxScreen() {
                 return@thread
             }
             val r = "$LINUX_BASE/$id"
-            Root.sh("chroot $r /bin/sh -c " + Root.quote(vncSetupInner(vncPasswordClean())))
+            Root.sh("chroot $r /bin/sh -c " + Root.quote(vncSetupInner(vncPasswordClean(), desktop.startCmd)))
             val inner = "export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root; " +
                 "vncserver -kill :1 >/dev/null 2>&1; rm -f /tmp/.X1-lock /tmp/.X11-unix/X1; " +
                 "vncserver :1 -geometry 1280x720 -depth 24 -localhost no"
@@ -658,14 +670,27 @@ fun LinuxScreen() {
                 }
             }
 
-            // ---------- Desktop XFCE + VNC ----------
+            // ---------- Desktop + VNC ----------
             MoraCard {
-                Text("Desktop XFCE + VNC — $selId", fontWeight = FontWeight.Bold)
+                Text("Desktop + VNC — $selId", fontWeight = FontWeight.Bold)
                 StatusChip(
-                    text = if (vncOn) "VNC aktif (port 5901)" else if (xfceInstalled) "XFCE terpasang, VNC mati" else "XFCE belum terpasang",
-                    container = if (vncOn) MaterialTheme.colorScheme.primaryContainer else if (xfceInstalled) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.errorContainer,
-                    content = if (vncOn) MaterialTheme.colorScheme.onPrimaryContainer else if (xfceInstalled) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onErrorContainer
+                    text = if (vncOn) "VNC aktif (port 5901)" else if (desktopInstalled) "${desktop.label} terpasang, VNC mati" else "${desktop.label} belum terpasang",
+                    container = if (vncOn) MaterialTheme.colorScheme.primaryContainer else if (desktopInstalled) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.errorContainer,
+                    content = if (vncOn) MaterialTheme.colorScheme.onPrimaryContainer else if (desktopInstalled) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onErrorContainer
                 )
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    DESKTOPS.forEach { de ->
+                        FilterChip(
+                            selected = desktop.id == de.id,
+                            onClick = { desktop = de },
+                            label = { Text(de.label) },
+                            enabled = !busy && !vncOn
+                        )
+                    }
+                }
                 if (vncOn && deviceIp.isNotBlank()) {
                     Text("Sambungkan VNC Viewer ke $deviceIp:5901 · kata sandi: ${vncPasswordClean()}", style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace)
                 }
@@ -680,19 +705,19 @@ fun LinuxScreen() {
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (!xfceInstalled) {
-                        Button(onClick = { installXfceVnc(selId) }, enabled = !busy) { Text("Pasang XFCE4 + VNC otomatis") }
+                    if (!desktopInstalled) {
+                        Button(onClick = { installDesktopVnc(selId) }, enabled = !busy) { Text("Pasang ${desktop.label} + VNC otomatis") }
                     } else if (!vncOn) {
                         Button(onClick = { startVnc(selId) }, enabled = !busy) { Text("Jalankan VNC") }
                     } else {
                         OutlinedButton(onClick = { stopVnc(selId) }, enabled = !busy) { Text("Hentikan VNC") }
                     }
-                    if (xfceInstalled && !vncOn) {
-                        TextButton(onClick = { installXfceVnc(selId) }, enabled = !busy) { Text("Pasang ulang") }
+                    if (desktopInstalled && !vncOn) {
+                        TextButton(onClick = { installDesktopVnc(selId) }, enabled = !busy) { Text("Pasang ulang") }
                     }
                 }
                 Text(
-                    "Pemasangan otomatis mengunduh XFCE4 + TigerVNC sesuai distro (apt/apk/pacman), lalu mengatur kata sandi dan xstartup. Setelah VNC jalan, buka aplikasi VNC Viewer (mis. RealVNC Viewer atau AVNC) di HP ini atau perangkat lain di WiFi yang sama, lalu sambungkan ke ${deviceIp.ifBlank { "<IP HP>" }}:5901.",
+                    "Pilih desktop: XFCE4 (seimbang), LXQt (ringan), MATE (klasik), atau Openbox (paling ringan, window manager saja). Pemasangan otomatis mengunduh desktop pilihan + TigerVNC sesuai distro (apt/apk/pacman), lalu mengatur kata sandi dan xstartup. Setelah VNC jalan, buka aplikasi VNC Viewer (mis. RealVNC Viewer atau AVNC) di HP ini atau perangkat lain di WiFi yang sama, lalu sambungkan ke ${deviceIp.ifBlank { "<IP HP>" }}:5901.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
