@@ -342,6 +342,8 @@ fun DexoptScreen() {
         }
 
         if (tab == 0) {
+            LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                item {
             MoraCard(Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -394,7 +396,8 @@ fun DexoptScreen() {
                     Text(jobState.lastSummary, style = MaterialTheme.typography.bodySmall)
                 }
             }
-
+                }
+                item {
             MoraCard(Modifier.fillMaxWidth()) {
                 SectionHeader("Filter & pilihan", filter.desc)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -446,21 +449,24 @@ fun DexoptScreen() {
                     TextButton(onClick = { selected = emptySet() }, enabled = selected.isNotEmpty()) { Text("Bersihkan") }
                 }
             }
-
-            if (loading) {
-                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
                 }
-            } else if (shown.isEmpty()) {
-                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                    Text(
-                        "Tidak ada aplikasi yang cocok.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            } else {
-                LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (loading) {
+                    item {
+                        Box(Modifier.fillMaxWidth().height(240.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator()
+                        }
+                    }
+                } else if (shown.isEmpty()) {
+                    item {
+                        Box(Modifier.fillMaxWidth().height(240.dp), contentAlignment = Alignment.Center) {
+                            Text(
+                                "Tidak ada aplikasi yang cocok.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                } else {
                     items(shown, key = { it.packageName }) { app ->
                         val checked = app.packageName in selected
                         val result = jobState.results[app.packageName]
