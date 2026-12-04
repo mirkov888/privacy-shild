@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Check
@@ -26,6 +27,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -241,12 +243,20 @@ private fun readProps(names: List<String>): Map<String, String> {
     }.toMap()
 }
 
+private fun usageLabel(ms: Long): String {
+    val minutes = TimeUnit.MILLISECONDS.toMinutes(ms)
+    val hours = minutes / 60
+    val remain = minutes % 60
+    return if (hours > 0) "${hours}j ${remain}m" else "${remain}m"
+}
+
 @Composable
 fun DexoptScreen() {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val jobState by DexoptJob.state.collectAsState()
 
+    var tab by remember { mutableStateOf(0) } // 0 kompilasi, 1 otomatis & tuning
     var apps by remember { mutableStateOf<List<ManagedApp>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var loadingStatus by remember { mutableStateOf(false) }
@@ -323,260 +333,349 @@ fun DexoptScreen() {
     ) {
         PageIntro(
             "Dexopt per Aplikasi",
-            "Kompilasi kode aplikasi pilihan dengan filter ART. Kompilasi berjalan di latar — halaman boleh ditinggalkan dan dibuka lagi."
+            "Kompilasi kode aplikasi dengan filter ART. Berjalan di latar — halaman boleh ditinggalkan."
         )
 
-        MoraCard(Modifier.fillMaxWidth()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    when {
-                        jobState.running -> "Mengompilasi…"
-                        jobState.lastSummary.isNotBlank() -> "Selesai"
-                        else -> "Siap"
-                    },
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f)
-                )
-                IconButton(onClick = { refreshStatus() }, enabled = !loadingStatus) {
-                    Icon(Icons.Filled.Refresh, "Muat ulang status")
-                }
-            }
-            Text("Ditemukan ${apps.size} aplikasi", style = MaterialTheme.typography.bodyMedium)
-            Text("${selected.size} aplikasi dipilih", style = MaterialTheme.typography.bodyMedium)
-            if (loadingStatus) {
-                Text("Membaca status kompilasi saat ini…", style = MaterialTheme.typography.bodySmall)
-            }
-            if (jobState.running) {
-                Spacer(Modifier.height(8.dp))
-                if (jobState.total > 0) {
-                    LinearProgressIndicator(
-                        progress = { jobState.done.toFloat() / jobState.total.toFloat() },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                } else {
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
-                }
-                Text(
-                    "${jobState.done}/${jobState.total} — ${jobState.current}",
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            } else if (jobState.lastSummary.isNotBlank()) {
-                Text(jobState.lastSummary, style = MaterialTheme.typography.bodySmall)
-            }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(tab == 0, { tab = 0 }, { Text("Kompilasi") })
+            FilterChip(tab == 1, { tab = 1 }, { Text("Otomatis & Tuning") })
         }
 
-        MoraCard(Modifier.fillMaxWidth()) {
-            Text("Otomatis", fontWeight = FontWeight.Bold)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Kompilasi otomatis saat boot", style = MaterialTheme.typography.bodyMedium)
+        if (tab == 0) {
+            MoraCard(Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "Menjalankan bg-dexopt-job 60 detik setelah boot (skrip di /data/adb/service.d).",
-                        style = MaterialTheme.typography.bodySmall
+                        when {
+                            jobState.running -> "Mengompilasi…"
+                            jobState.lastSummary.isNotBlank() -> "Selesai"
+                            else -> "Siap"
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = { refreshStatus() }, enabled = !loadingStatus) {
+                        Icon(Icons.Filled.Refresh, "Muat ulang status")
+                    }
+                }
+                Row {
+                    StatTile("Aplikasi", apps.size.toString(), Modifier.weight(1f), flat = true)
+                    StatTile("Dipilih", selected.size.toString(), Modifier.weight(1f), flat = true)
+                    StatTile(
+                        "Berhasil",
+                        jobState.results.values.count { it }.toString(),
+                        Modifier.weight(1f),
+                        flat = true
                     )
                 }
-                Switch(bootAuto, { on ->
-                    scope.launch {
-                        val ok = withContext(Dispatchers.IO) { setBootAuto(on) }
-                        if (ok) {
-                            bootAuto = on
-                            Store.message = if (on) "Kompilasi otomatis saat boot aktif" else "Kompilasi otomatis saat boot nonaktif"
-                        } else {
-                            Store.message = "Gagal mengubah skrip boot (butuh root)"
-                        }
+                if (loadingStatus) {
+                    Text(
+                        "Membaca status kompilasi saat ini…",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (jobState.running) {
+                    if (jobState.total > 0) {
+                        LinearProgressIndicator(
+                            progress = { jobState.done.toFloat() / jobState.total.toFloat() },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    } else {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
                     }
-                })
-            }
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { confirmFull = true }, enabled = !jobState.running) {
-                    Text("Kompilasi penuh semua aplikasi")
-                }
-                OutlinedButton(
-                    onClick = {
-                        scope.launch {
-                            busyTrim = true
-                            val r = withContext(Dispatchers.IO) { rootLongDexopt("pm trim-caches 999999999999 2>&1", 300) }
-                            busyTrim = false
-                            Store.message = if (r.ok) "Cache aplikasi dibersihkan" else "Bersihkan cache gagal: ${r.out.take(80)}"
-                        }
-                    },
-                    enabled = !busyTrim
-                ) {
-                    Text(if (busyTrim) "Membersihkan…" else "Bersihkan cache")
+                    Text(
+                        "${jobState.done}/${jobState.total} — ${jobState.current}",
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                } else if (jobState.lastSummary.isNotBlank()) {
+                    Text(jobState.lastSummary, style = MaterialTheme.typography.bodySmall)
                 }
             }
-        }
 
-        MoraCard(Modifier.fillMaxWidth()) {
-            Text("Tuning ART (heap)", fontWeight = FontWeight.Bold)
-            Text(
-                "Profil heap Dalvik/ART berdasarkan RAM dan core perangkat ini. Nilai asli di-backup sebelum diterapkan; perlu reboot agar berlaku.",
-                style = MaterialTheme.typography.bodySmall
-            )
-            Spacer(Modifier.height(6.dp))
-            artProfile.forEach { p ->
-                Row {
-                    Text(p.name, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                    Text("${artCurrent[p.name]?.ifBlank { "—" } ?: "—"} → ${p.value}", style = MaterialTheme.typography.bodySmall)
+            MoraCard(Modifier.fillMaxWidth()) {
+                SectionHeader("Filter & pilihan", filter.desc)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DEXOPT_FILTERS.forEach { f ->
+                        FilterChip(filter == f, { filter = f }, { Text(f.label) })
+                    }
                 }
-            }
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { confirmArt = true }) { Text("Terapkan") }
-                OutlinedButton(
-                    onClick = {
-                        scope.launch {
-                            val prefs = ctx.getSharedPreferences(DEXOPT_PREFS, Context.MODE_PRIVATE)
-                            val backup = prefs.getString("art_backup", "") ?: ""
-                            val ok = withContext(Dispatchers.IO) {
-                                var allOk = true
-                                backup.lines().forEach { line ->
-                                    val i = line.indexOf('=')
-                                    if (i > 0) {
-                                        val name = line.substring(0, i).trim()
-                                        val value = line.substring(i + 1).trim()
-                                        val r = if (value.isBlank()) {
-                                            Root.sh("resetprop -d " + Root.quote(name))
-                                        } else {
-                                            Root.sh("resetprop " + Root.quote(name) + " " + Root.quote(value))
-                                        }
-                                        if (!r.ok) allOk = false
-                                    }
-                                }
-                                allOk
-                            }
-                            Store.message = if (ok) "Properti ART dipulihkan — reboot agar berlaku" else "Sebagian properti gagal dipulihkan"
-                            artCurrent = withContext(Dispatchers.IO) { readProps(artProfile.map { it.name }) }
-                        }
-                    },
-                    enabled = artBackupExists
-                ) { Text("Pulihkan") }
-            }
-        }
-
-        Text("Filter kompilasi", fontWeight = FontWeight.Bold)
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            DEXOPT_FILTERS.forEach { f ->
-                FilterChip(filter == f, { filter = f }, { Text(f.label) })
-            }
-        }
-        Text(filter.desc, style = MaterialTheme.typography.bodySmall)
-        Text(
-            "ART bisa mempertahankan kode yang ada atau menyesuaikan filter profil bila tidak ada profil yang bisa dipakai. Aplikasi yang baru diperbarui biasanya kembali ke verify — itu normal.",
-            style = MaterialTheme.typography.bodySmall
-        )
-
-        OutlinedTextField(
-            query, { query = it },
-            label = { Text("Cari nama atau paket") },
-            leadingIcon = { Icon(Icons.Filled.Search, null) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(typeFilter == 0, { typeFilter = 0 }, { Text("Semua aplikasi") })
-            FilterChip(typeFilter == 1, { typeFilter = 1 }, { Text("Aplikasi pengguna") })
-            FilterChip(typeFilter == 2, { typeFilter = 2 }, { Text("Aplikasi sistem") })
-        }
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(sortMode == 0, { sortMode = 0 }, { Text("Urut: Nama") })
-            FilterChip(sortMode == 1, { sortMode = 1 }, { Text("Urut: Paling sering dipakai") })
-        }
-        if (sortMode == 1 && !usageAccess) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "Butuh akses penggunaan agar urutan tersering akurat.",
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.weight(1f)
+                OutlinedTextField(
+                    query, { query = it },
+                    label = { Text("Cari nama atau paket") },
+                    leadingIcon = { Icon(Icons.Filled.Search, null) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
                 )
-                TextButton(onClick = {
-                    runCatching { ctx.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
-                }) { Text("Beri akses") }
-            }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("${shown.size} aplikasi ditampilkan", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-            TextButton(onClick = {
-                scope.launch {
-                    val games = withContext(Dispatchers.IO) { readGamePackages(ctx) }
-                    val inList = apps.map { it.packageName }.toSet()
-                    selected = selected + (games intersect inList)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(typeFilter == 0, { typeFilter = 0 }, { Text("Semua") })
+                    FilterChip(typeFilter == 1, { typeFilter = 1 }, { Text("Pengguna") })
+                    FilterChip(typeFilter == 2, { typeFilter = 2 }, { Text("Sistem") })
+                    FilterChip(sortMode == 0, { sortMode = 0 }, { Text("Urut: Nama") })
+                    FilterChip(sortMode == 1, { sortMode = 1 }, { Text("Urut: Tersering") })
                 }
-            }) { Text("Pilih game") }
-            TextButton(onClick = { selected = selected + shown.map { it.packageName } }) { Text("Pilih yang tampil") }
-            TextButton(onClick = { selected = emptySet() }, enabled = selected.isNotEmpty()) { Text("Bersihkan") }
-        }
-
-        if (loading) {
-            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
-        } else {
-            LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(shown, key = { it.packageName }) { app ->
-                    val checked = app.packageName in selected
-                    val result = jobState.results[app.packageName]
-                    MoraCard(
-                        Modifier.fillMaxWidth().clickable {
-                            selected = if (checked) selected - app.packageName else selected + app.packageName
+                if (sortMode == 1 && !usageAccess) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Butuh akses penggunaan agar urutan tersering akurat.",
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = {
+                            runCatching { ctx.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+                        }) { Text("Beri akses") }
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "${shown.size} ditampilkan",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = {
+                        scope.launch {
+                            val games = withContext(Dispatchers.IO) { readGamePackages(ctx) }
+                            val inList = apps.map { it.packageName }.toSet()
+                            selected = selected + (games intersect inList)
                         }
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (app.icon != null) {
-                                Image(app.icon, null, Modifier.size(40.dp))
-                            } else {
-                                Icon(Icons.Filled.Build, null, Modifier.size(40.dp))
+                    }) { Text("Pilih game") }
+                    TextButton(onClick = { selected = selected + shown.map { it.packageName } }) { Text("Pilih tampil") }
+                    TextButton(onClick = { selected = emptySet() }, enabled = selected.isNotEmpty()) { Text("Bersihkan") }
+                }
+            }
+
+            if (loading) {
+                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            } else if (shown.isEmpty()) {
+                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                    Text(
+                        "Tidak ada aplikasi yang cocok.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            } else {
+                LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(shown, key = { it.packageName }) { app ->
+                        val checked = app.packageName in selected
+                        val result = jobState.results[app.packageName]
+                        val cur = currentFilters[app.packageName]
+                        val usageMs = usageMap[app.packageName] ?: 0L
+                        MoraCard(
+                            Modifier.fillMaxWidth().clickable {
+                                selected = if (checked) selected - app.packageName else selected + app.packageName
                             }
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(app.label, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(app.packageName, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    StatusChip(if (app.isSystem) "Sistem" else "Pengguna")
-                                    val cur = currentFilters[app.packageName]
-                                    StatusChip("Saat ini: ${cur ?: "—"}")
-                                    if (result != null) {
-                                        StatusChip(if (result) "Berhasil" else "Gagal")
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (app.icon != null) {
+                                    Image(app.icon, null, Modifier.size(40.dp))
+                                } else {
+                                    Icon(Icons.Filled.Build, null, Modifier.size(40.dp))
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(app.label, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        app.packageName,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        "Filter: ${cur ?: "—"}" +
+                                            (if (sortMode == 1 && usageMs > 0) " · dipakai ${usageLabel(usageMs)}" else ""),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        StatusChip(if (app.isSystem) "Sistem" else "Pengguna")
+                                        if (result != null) {
+                                            if (result) {
+                                                StatusChip("Berhasil")
+                                            } else {
+                                                StatusChip(
+                                                    "Gagal",
+                                                    MaterialTheme.colorScheme.errorContainer,
+                                                    MaterialTheme.colorScheme.onErrorContainer
+                                                )
+                                            }
+                                        }
                                     }
                                 }
+                                IconButton(onClick = { detailApp = app }) { Icon(Icons.Filled.Info, "Detail") }
+                                Checkbox(checked, { on ->
+                                    selected = if (on) selected + app.packageName else selected - app.packageName
+                                })
                             }
-                            IconButton(onClick = { detailApp = app }) { Icon(Icons.Filled.Info, "Detail") }
-                            Checkbox(checked, { on ->
-                                selected = if (on) selected + app.packageName else selected - app.packageName
-                            })
                         }
                     }
                 }
             }
-        }
 
-        if (jobState.running) {
-            Button(
-                onClick = { DexoptJob.cancel() },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(Icons.Filled.Close, null)
-                Spacer(Modifier.width(8.dp))
-                Text("Hentikan (setelah aplikasi ini)")
+            if (jobState.running) {
+                Button(
+                    onClick = { DexoptJob.cancel() },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Filled.Close, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Hentikan (setelah aplikasi ini)")
+                }
+            } else {
+                Button(
+                    onClick = { confirmCompile = true },
+                    enabled = selected.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Filled.Build, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Kompilasi ${selected.size} aplikasi terpilih")
+                }
             }
         } else {
-            Button(
-                onClick = { confirmCompile = true },
-                enabled = selected.isNotEmpty(),
-                modifier = Modifier.fillMaxWidth()
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Icon(Icons.Filled.Build, null)
-                Spacer(Modifier.width(8.dp))
-                Text("Kompilasi ${selected.size} aplikasi terpilih")
-            }
-            OutlinedButton(
-                onClick = { DexoptJob.startBgJob() },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Jalankan bg-dexopt-job (semua aplikasi)")
+                MoraCard(Modifier.fillMaxWidth()) {
+                    SectionHeader("Otomatis", "Kompilasi terjadwal dan pembersihan cache.")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Kompilasi otomatis saat boot", style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                "Menjalankan bg-dexopt-job 60 detik setelah boot (skrip di /data/adb/service.d).",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(bootAuto, { on ->
+                            scope.launch {
+                                val ok = withContext(Dispatchers.IO) { setBootAuto(on) }
+                                if (ok) {
+                                    bootAuto = on
+                                    Store.message = if (on) "Kompilasi otomatis saat boot aktif" else "Kompilasi otomatis saat boot nonaktif"
+                                } else {
+                                    Store.message = "Gagal mengubah skrip boot (butuh root)"
+                                }
+                            }
+                        })
+                    }
+                    OutlinedButton(
+                        onClick = { confirmFull = true },
+                        enabled = !jobState.running,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Kompilasi penuh semua aplikasi (mode full)")
+                    }
+                    OutlinedButton(
+                        onClick = { DexoptJob.startBgJob() },
+                        enabled = !jobState.running,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Jalankan bg-dexopt-job sekarang")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            scope.launch {
+                                busyTrim = true
+                                val r = withContext(Dispatchers.IO) { rootLongDexopt("pm trim-caches 999999999999 2>&1", 300) }
+                                busyTrim = false
+                                Store.message = if (r.ok) "Cache aplikasi dibersihkan" else "Bersihkan cache gagal: ${r.out.take(80)}"
+                            }
+                        },
+                        enabled = !busyTrim,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (busyTrim) "Membersihkan…" else "Bersihkan cache aplikasi")
+                    }
+                    if (jobState.running) {
+                        Text(
+                            "Sedang berjalan: ${jobState.done}/${jobState.total} — ${jobState.current}",
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    } else if (jobState.lastSummary.isNotBlank()) {
+                        Text(jobState.lastSummary, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+
+                MoraCard(Modifier.fillMaxWidth()) {
+                    SectionHeader(
+                        "Tuning ART (heap)",
+                        "Profil heap Dalvik/ART dari RAM dan core perangkat ini. Nilai asli di-backup sebelum diterapkan; perlu reboot agar berlaku."
+                    )
+                    Column {
+                        artProfile.forEachIndexed { index, p ->
+                            if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            Row(
+                                Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    p.name,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontFamily = FontFamily.Monospace,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    "${artCurrent[p.name]?.ifBlank { "—" } ?: "—"} → ${p.value}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                            }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { confirmArt = true }, modifier = Modifier.weight(1f)) { Text("Terapkan") }
+                        OutlinedButton(
+                            onClick = {
+                                scope.launch {
+                                    val prefs = ctx.getSharedPreferences(DEXOPT_PREFS, Context.MODE_PRIVATE)
+                                    val backup = prefs.getString("art_backup", "") ?: ""
+                                    val ok = withContext(Dispatchers.IO) {
+                                        var allOk = true
+                                        backup.lines().forEach { line ->
+                                            val i = line.indexOf('=')
+                                            if (i > 0) {
+                                                val name = line.substring(0, i).trim()
+                                                val value = line.substring(i + 1).trim()
+                                                val r = if (value.isBlank()) {
+                                                    Root.sh("resetprop -d " + Root.quote(name))
+                                                } else {
+                                                    Root.sh("resetprop " + Root.quote(name) + " " + Root.quote(value))
+                                                }
+                                                if (!r.ok) allOk = false
+                                            }
+                                        }
+                                        allOk
+                                    }
+                                    Store.message = if (ok) "Properti ART dipulihkan — reboot agar berlaku" else "Sebagian properti gagal dipulihkan"
+                                    artCurrent = withContext(Dispatchers.IO) { readProps(artProfile.map { it.name }) }
+                                }
+                            },
+                            enabled = artBackupExists,
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Pulihkan") }
+                    }
+                }
+
+                Text(
+                    "Catatan: ART bisa mempertahankan kode yang ada atau menyesuaikan filter profil bila tidak ada profil yang bisa dipakai. Aplikasi yang baru diperbarui biasanya kembali ke verify — itu normal.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(8.dp))
             }
         }
     }
