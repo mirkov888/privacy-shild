@@ -65,8 +65,12 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        // Biarkan Android/ROM memilih refresh rate adaptif agar UI tetap halus tanpa
-        // memaksa panel 120 Hz dan mengorbankan baterai pada perangkat yang mendukungnya.
+        // Refresh rate maksimum panel (mis. 120 Hz) bila diaktifkan di Mode Pengembang
+        // (default aktif) agar animasi UI sehalus mungkin.
+        val devPrefs = getSharedPreferences("mora_dev", Context.MODE_PRIVATE)
+        if (devPrefs.getBoolean("force120", true)) {
+            applyMaxRefreshRate(this, true)
+        }
         // Meminta izin notifikasi Android 13+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             requestPermissions(
@@ -219,6 +223,7 @@ fun MoraApp() {
         30 -> "Peluncur Aktivitas"
         31 -> "Mirror Layar"
         32 -> "Dexopt per Aplikasi"
+        33 -> "Mode Pengembang"
         9 -> "Keamanan & Privasi"
         10 -> "Statistik Jaringan"
         else -> "Lainnya"
@@ -359,6 +364,7 @@ fun MoraApp() {
                         30 -> ActivityLauncherScreen()
                         31 -> MirrorScreen()
                         32 -> DexoptScreen()
+                        33 -> DevModeScreen()
                         9 -> ActivityMonitorScreen(initialSection = "SECURITY")
                         10 -> ActivityMonitorScreen(initialSection = "NETWORK")
                     }
