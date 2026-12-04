@@ -65,6 +65,7 @@ fun MoreScreen(onSelect: (Int) -> Unit) {
             MoreEntry("Log Sistem", "Penampil logcat dan dmesg untuk diagnosis", Icons.Filled.List, 29),
             MoreEntry("Peluncur Aktivitas", "Buka aktivitas apa pun dari aplikasi terpasang lewat root", Icons.Filled.Menu, 30),
             MoreEntry("Mirror Layar", "Tampilkan layar HP di PC Linux/Windows via scrcpy atau browser", Icons.Filled.Share, 31),
+            MoreEntry("Dexopt per Aplikasi", "Kompilasi kode aplikasi pilihan dengan filter ART (verify/speed-profile/speed)", Icons.Filled.Build, 32),
             MoreEntry("Alat", "Diagnostik, pemantauan layar, Kernel Manager, dan utilitas", Icons.Filled.List, 6)
         ),
         "Audio" to listOf(
