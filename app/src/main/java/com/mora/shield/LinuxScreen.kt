@@ -1,5 +1,6 @@
 package com.mora.shield
 
+import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -25,6 +26,9 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.zip.GZIPInputStream
 import kotlin.concurrent.thread
 
@@ -83,8 +87,75 @@ private val CATALOG = listOf(
         "arch", "Arch Linux ARM",
         "Rolling release (±790 MB — unduhan besar)",
         "http://os.archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz", false
+    ),
+    DistroCatalog(
+        "fedora", "Fedora",
+        "Rootfs proot-distro (.tar.xz — butuh xz/busybox di perangkat), dnf",
+        "https://github.com/termux/proot-distro/releases/download/v4.17.3/fedora-aarch64-pd-v4.17.3.tar.xz", true
+    ),
+    DistroCatalog(
+        "kali", "Kali Linux (minimal)",
+        "Rootfs NetHunter resmi (±132 MB, .tar.xz), apt — basis tools keamanan",
+        "https://kali" + ".download/nethunter-images/current/rootfs/kali-nethunter-rootfs-minimal-arm64.tar.xz", true
+    ),
+    DistroCatalog(
+        "void", "Void Linux",
+        "Rootfs resmi Void (.tar.xz), xbps — ringan & cepat",
+        "https://repo-default.voidlinux.org/live/current/void-aarch64-ROOTFS-20250202.tar.xz", true
     )
 )
+
+// ---------- Software Center (preset 1-klik, dibangun ulang dari nol) ----------
+
+private fun pmFor(id: String): String = when (id) {
+    "alpine" -> "apk"
+    "arch" -> "pacman"
+    "fedora" -> "dnf"
+    "void" -> "xbps"
+    else -> "apt" // debian, ubuntu, kali, impor kustom (diasumsikan apt)
+}
+
+private fun installCmd(pm: String, pkgs: String): String = when (pm) {
+    "apk" -> "apk add --no-cache $pkgs"
+    "pacman" -> "pacman -Sy --noconfirm $pkgs"
+    "dnf" -> "dnf install -y $pkgs"
+    "xbps" -> "xbps-install -Sy $pkgs"
+    else -> "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y $pkgs"
+}
+
+private data class SoftPreset(
+    val name: String, val desc: String,
+    val apt: String, val apk: String, val pacman: String, val dnf: String, val xbps: String
+) {
+    fun pkgs(pm: String): String = when (pm) {
+        "apk" -> apk
+        "pacman" -> pacman
+        "dnf" -> dnf
+        "xbps" -> xbps
+        else -> apt
+    }
+}
+
+private val SOFT_PRESETS = listOf(
+    SoftPreset("Python 3", "Bahasa pemrograman Python 3 + pip", "python3 python3-pip", "python3 py3-pip", "python python-pip", "python3 python3-pip", "python3 python3-pip"),
+    SoftPreset("Node.js", "Runtime JavaScript + npm", "nodejs npm", "nodejs npm", "nodejs npm", "nodejs npm", "nodejs"),
+    SoftPreset("Git", "Version control", "git", "git", "git", "git", "git"),
+    SoftPreset("OpenSSH Server", "Server SSH untuk kartu Layanan", "openssh-server", "openssh", "openssh", "openssh-server", "openssh"),
+    SoftPreset("nginx", "Web server", "nginx", "nginx", "nginx", "nginx", "nginx"),
+    SoftPreset("tmux + htop", "Terminal multiplexer & monitor proses", "tmux htop", "tmux htop", "tmux htop", "tmux htop", "tmux htop"),
+    SoftPreset("FFmpeg", "Konversi audio/video", "ffmpeg", "ffmpeg", "ffmpeg", "ffmpeg-free", "ffmpeg"),
+    SoftPreset("Alat dasar", "curl, wget, nano, unzip", "curl wget nano unzip", "curl wget nano unzip", "curl wget nano unzip", "curl wget nano unzip", "curl wget nano unzip")
+)
+
+/** Id distro dari nama berkas backup linux-<id>-<yyyyMMdd-HHmm>.tar.gz */
+private fun backupIdOf(path: String): String? {
+    val name = path.substringAfterLast('/')
+    val m = Regex("linux-(.+)-\\d{8}-\\d{4}\\.tar\\.gz").matchEntire(name) ?: return null
+    return m.groupValues[1]
+}
+
+private fun scanBackups(): List<String> =
+    Root.sh("ls /sdcard/MoraBackup/linux-*.tar.gz 2>/dev/null").out.lines().map { it.trim() }.filter { it.isNotBlank() }
 
 private data class InstalledDistro(val id: String, val name: String, val sizeKb: Long, val mounted: Boolean)
 
@@ -225,12 +296,18 @@ fun LinuxScreen() {
     var importUri by remember { mutableStateOf<Uri?>(null) }
     var importName by remember { mutableStateOf("") }
     var importId by remember { mutableStateOf("") }
+    var backups by remember { mutableStateOf<List<String>>(emptyList()) }
+    var confirmRestore by remember { mutableStateOf<String?>(null) }
+    var monitorText by remember { mutableStateOf("") }
+    var monitorPorts by remember { mutableStateOf<List<Int>>(emptyList()) }
+    var busyMonitor by remember { mutableStateOf(false) }
 
     fun refresh() {
         if (busy) return
         busy = true
         thread {
             installed = scanInstalled()
+            backups = scanBackups()
             deviceIp = Root.sh("ip -4 -o addr show scope global 2>/dev/null | awk '{print \$4}' | cut -d/ -f1 | head -n1")
                 .out.trim().lines().lastOrNull()?.trim().orEmpty()
             sshOn = Root.sh("ss -tln 2>/dev/null | grep -q ':8022 ' && echo 1 || echo 0").out.trim() == "1"
@@ -293,6 +370,64 @@ fun LinuxScreen() {
             if (!res.ok && res.out.isBlank()) shellLog.add("(perintah gagal, kode ${res.code})")
             while (shellLog.size > 300) shellLog.removeAt(0)
             busy = false
+        }
+    }
+
+    fun backupDistro(id: String) {
+        if (busy) return
+        busy = true
+        status = "Membuat backup $id…"
+        thread {
+            Root.sh(unmountScript("$LINUX_BASE/$id"))
+            val ts = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
+            val dest = "/sdcard/MoraBackup/linux-$id-$ts.tar.gz"
+            val tarCmd = findTar()
+            val res = rootLongLinux(
+                "mkdir -p /sdcard/MoraBackup && $tarCmd -czf " + Root.quote(dest) + " -C $LINUX_BASE " + Root.quote(id) + " && echo OK", 900
+            )
+            status = if (res.ok && res.out.contains("OK")) "Backup selesai: $dest" else "Backup gagal: ${res.out.take(200)}"
+            backups = scanBackups()
+            installed = scanInstalled()
+            busy = false
+        }
+    }
+
+    fun restoreBackup(path: String) {
+        val id = backupIdOf(path) ?: return
+        if (busy) return
+        busy = true
+        status = "Memulihkan $id dari backup…"
+        thread {
+            Root.sh(unmountScript("$LINUX_BASE/$id"))
+            val tarCmd = findTar()
+            val res = rootLongLinux(
+                "rm -rf $LINUX_BASE/$id && $tarCmd -xzf " + Root.quote(path) + " -C $LINUX_BASE && echo OK", 900
+            )
+            status = if (res.ok && res.out.contains("OK")) "Restore $id selesai." else "Restore gagal: ${res.out.take(200)}"
+            installed = scanInstalled()
+            busy = false
+        }
+    }
+
+    fun refreshMonitor(id: String) {
+        if (busyMonitor) return
+        busyMonitor = true
+        thread {
+            if (!ensureMounted(id)) {
+                monitorText = "Gagal mount chroot."
+                busyMonitor = false
+                return@thread
+            }
+            val r = "$LINUX_BASE/$id"
+            val inner = "export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root; " +
+                "echo '== PROSES =='; (ps aux 2>/dev/null || ps -ef 2>/dev/null || ps) | head -40; " +
+                "echo '== PORT =='; (ss -tln 2>/dev/null || netstat -tln 2>/dev/null || echo '(ss/netstat tidak tersedia)')"
+            val res = rootLongLinux("chroot $r /bin/sh -c " + Root.quote(inner), 120)
+            monitorText = res.out
+            val portSection = res.out.substringAfter("== PORT ==", "")
+            monitorPorts = Regex(":(\\d+)\\s").findAll(portSection)
+                .mapNotNull { it.groupValues[1].toIntOrNull() }.distinct().sorted().toList()
+            busyMonitor = false
         }
     }
 
@@ -665,6 +800,28 @@ fun LinuxScreen() {
                 }
             }
 
+            // ---------- Software Center ----------
+            MoraCard {
+                Text("Software Center — $selId", fontWeight = FontWeight.Bold)
+                Text(
+                    "Pasang paket populer 1-klik lewat ${pmFor(selId)}. Output tampil di log Shell di atas.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                SOFT_PRESETS.forEach { p ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(p.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            Text(p.desc, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        TextButton(
+                            onClick = { runShell(selId, installCmd(pmFor(selId), p.pkgs(pmFor(selId)))) },
+                            enabled = !busy
+                        ) { Text("Pasang") }
+                    }
+                }
+            }
+
             // ---------- Layanan ----------
             MoraCard {
                 Text("Layanan — $selId", fontWeight = FontWeight.Bold)
@@ -714,6 +871,47 @@ fun LinuxScreen() {
                             refresh()
                         }
                     }, enabled = !busy && sshOn) { Text("Matikan SSH") }
+                }
+            }
+
+            // ---------- Monitor Kontainer ----------
+            MoraCard {
+                Text("Monitor Kontainer — $selId", fontWeight = FontWeight.Bold)
+                val dist = installed.firstOrNull { it.id == selId }
+                Text(
+                    "Storage: ${"%.0f MB".format((dist?.sizeKb ?: 0) / 1024.0)} · ${if (dist?.mounted == true) "ter-mount" else "belum mount"}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedButton(
+                    onClick = { refreshMonitor(selId) },
+                    enabled = !busyMonitor,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (busyMonitor) "Memuat…" else "Muat proses & port") }
+                if (monitorPorts.isNotEmpty()) {
+                    Text("Port TCP yang mendengarkan:", style = MaterialTheme.typography.bodySmall)
+                    monitorPorts.forEach { port ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "127.0.0.1:$port",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontFamily = FontFamily.Monospace,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = {
+                                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("http://127.0.0.1:$port"))) }
+                            }) { Text("Buka di browser") }
+                        }
+                    }
+                }
+                if (monitorText.isNotBlank()) {
+                    SelectionContainer {
+                        Column(Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState())) {
+                            monitorText.lines().forEach { line ->
+                                Text(line, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
+                            }
+                        }
+                    }
                 }
             }
 
@@ -841,6 +1039,45 @@ fun LinuxScreen() {
             }
         }
 
+        // ---------- Backup & Restore ----------
+        MoraCard {
+            Text("Backup & Restore rootfs", fontWeight = FontWeight.Bold)
+            Text(
+                "Backup membuat arsip .tar.gz distro terpilih ke /sdcard/MoraBackup (distro di-unmount dulu). Restore menimpa distro dengan id yang sama.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Button(
+                onClick = { selected?.let { backupDistro(it) } },
+                enabled = !busy && selected != null,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (selected != null) "Backup distro \"$selected\"" else "Pilih distro untuk backup")
+            }
+            if (backups.isEmpty()) {
+                Text(
+                    "Belum ada backup.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            backups.forEach { path ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        path.substringAfterLast('/'),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = { confirmRestore = path }, enabled = !busy) { Text("Restore") }
+                    TextButton(onClick = {
+                        busy = true
+                        thread { Root.sh("rm -f " + Root.quote(path)); backups = scanBackups(); busy = false }
+                    }, enabled = !busy) { Text("Hapus") }
+                }
+            }
+        }
+
         status?.let {
             Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -871,5 +1108,22 @@ fun LinuxScreen() {
                 dismissButton = { TextButton(onClick = { confirm = null }) { Text("Batal") } }
             )
         }
+    }
+
+    // ---------- Dialog restore ----------
+    confirmRestore?.let { path ->
+        val id = backupIdOf(path)
+        AlertDialog(
+            onDismissRequest = { confirmRestore = null },
+            title = { Text("Restore distro \"$id\"?") },
+            text = { Text("Isi $LINUX_BASE/$id saat ini akan dihapus dan diganti isi backup ${path.substringAfterLast('/')}. Proses di dalamnya akan berhenti.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmRestore = null
+                    restoreBackup(path)
+                }) { Text("Restore") }
+            },
+            dismissButton = { TextButton(onClick = { confirmRestore = null }) { Text("Batal") } }
+        )
     }
 }
