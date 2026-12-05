@@ -26,6 +26,9 @@ object GeckoEngine {
                 .aboutConfigEnabled(true)
                 .build()
             val rt = GeckoRuntime.create(context.applicationContext, settings)
+            // Samakan dengan Firefox Android: izinkan proses ekstensi terpisah
+            // agar ekstensi seperti uBlock Origin berjalan penuh.
+            runCatching { rt.webExtensionController.enableExtensionProcessSpawning() }
             rt.webExtensionController.setPromptDelegate(object : WebExtensionController.PromptDelegate {
                 override fun onInstallPromptRequest(
                     extension: WebExtension,

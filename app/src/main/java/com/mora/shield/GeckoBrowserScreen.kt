@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -24,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -42,23 +44,17 @@ import org.mozilla.geckoview.GeckoView
 
 // =====================================================
 // Browser Privasi — mesin GeckoView (Firefox).
-// Sesi privat. Ekstensi dikelola di layar Ekstensi
-// Browser (rute 36). Layout datar: toolbar ringkas di
-// atas, area web mengisi sisa layar dan menangani
-// scroll sendiri.
+// Sesi privat yang DIPERTAHANKAN saat keluar menu
+// (BrowserSessionHolder) — tidak perlu login ulang.
+// Ekstensi dikelola di layar Ekstensi Browser (rute 36).
 // =====================================================
 
 @Composable
 fun GeckoBrowserContent() {
     val context = LocalContext.current
     val view = LocalView.current
-    var urlInput by remember { mutableStateOf("https://duckduckgo.com") }
-    var currentUrl by remember { mutableStateOf("") }
-    var progress by remember { mutableStateOf(0) }
-    var canBack by remember { mutableStateOf(false) }
-    var canForward by remember { mutableStateOf(false) }
+    val holder = BrowserSessionHolder
     var fullscreen by remember { mutableStateOf(false) }
-    var session by remember { mutableStateOf<GeckoSession?>(null) }
 
     fun setImmersive(on: Boolean) {
         val activity = context as? Activity ?: return
@@ -71,11 +67,9 @@ fun GeckoBrowserContent() {
         }
     }
 
+    // Keluar menu TIDAK menutup sesi — hanya pulihkan tampilan immersive.
     DisposableEffect(Unit) {
-        onDispose {
-            setImmersive(false)
-            runCatching { session?.close() }
-        }
+        onDispose { setImmersive(false) }
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -86,26 +80,32 @@ fun GeckoBrowserContent() {
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
-                        urlInput, { urlInput = it },
+                        holder.geckoUrlInput, { holder.geckoUrlInput = it },
                         label = { Text("Alamat web") },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
                     Button(onClick = {
-                        var u = urlInput.trim()
+                        var u = holder.geckoUrlInput.trim()
                         if (!u.contains("://")) u = if (u.contains(".") && !u.contains(" ")) "https://$u" else "https://duckduckgo.com/?q=" + Uri.encode(u)
-                        session?.loadUri(u)
+                        holder.geckoSession?.loadUri(u)
                     }) { Text("Buka") }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(enabled = canBack, onClick = { session?.goBack() }) {
+                    IconButton(enabled = holder.geckoCanBack, onClick = { holder.geckoSession?.goBack() }) {
                         Icon(Icons.Filled.ArrowBack, contentDescription = "Kembali")
                     }
-                    IconButton(enabled = canForward, onClick = { session?.goForward() }) {
+                    IconButton(enabled = holder.geckoCanForward, onClick = { holder.geckoSession?.goForward() }) {
                         Icon(Icons.Filled.ArrowForward, contentDescription = "Maju")
                     }
-                    IconButton(onClick = { session?.reload() }) {
+                    IconButton(onClick = { holder.geckoSession?.reload() }) {
                         Icon(Icons.Filled.Refresh, contentDescription = "Muat ulang")
+                    }
+                    IconButton(onClick = {
+                        holder.resetGecko()
+                        holder.geckoStatus = "Sesi dibersihkan."
+                    }) {
+                        Icon(Icons.Filled.Delete, contentDescription = "Hapus sesi")
                     }
                     OutlinedButton(onClick = {
                         fullscreen = true
@@ -113,14 +113,17 @@ fun GeckoBrowserContent() {
                     }) { Text("Layar penuh") }
                     OutlinedButton(onClick = { Store.requestedTab = 36 }) { Text("Ekstensi") }
                 }
-                if (progress in 1..99) {
-                    LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
+                if (holder.geckoProgress in 1..99) {
+                    LinearProgressIndicator(progress = { holder.geckoProgress / 100f }, modifier = Modifier.fillMaxWidth())
                 }
-                if (currentUrl.isNotBlank()) {
-                    Text(currentUrl, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                if (holder.geckoCurrentUrl.isNotBlank()) {
+                    Text(holder.geckoCurrentUrl, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                }
+                if (holder.geckoStatus.isNotBlank()) {
+                    Text(holder.geckoStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Text(
-                    "Mesin GeckoView (Firefox) — sesi privat, ekstensi asli didukung.",
+                    "Mesin GeckoView (Firefox) — sesi dipertahankan saat keluar menu, ekstensi asli didukung.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -128,47 +131,49 @@ fun GeckoBrowserContent() {
         }
 
         Box(Modifier.fillMaxWidth().weight(1f)) {
-            AndroidView(
-                modifier = Modifier.fillMaxSize(),
-                factory = { ctx ->
-                    val runtime = GeckoEngine.runtime(ctx)
-                    val s = GeckoSession(
-                        GeckoSessionSettings.Builder().usePrivateMode(true).build()
-                    )
-                    s.navigationDelegate = object : GeckoSession.NavigationDelegate {
-                        override fun onLocationChange(
-                            session: GeckoSession,
-                            url: String?,
-                            perms: List<GeckoSession.PermissionDelegate.ContentPermission>,
-                            hasUserGesture: Boolean
-                        ) {
-                            if (!url.isNullOrBlank()) {
-                                currentUrl = url
-                                if (url != "about:blank") urlInput = url
+            key(holder.geckoSessionKey) {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { ctx ->
+                        val runtime = GeckoEngine.runtime(ctx)
+                        val existing = holder.geckoSession
+                        val s = existing ?: GeckoSession(
+                            GeckoSessionSettings.Builder().usePrivateMode(true).build()
+                        ).also { created ->
+                            created.navigationDelegate = object : GeckoSession.NavigationDelegate {
+                                override fun onLocationChange(
+                                    session: GeckoSession,
+                                    url: String?,
+                                    perms: List<GeckoSession.PermissionDelegate.ContentPermission>,
+                                    hasUserGesture: Boolean
+                                ) {
+                                    if (!url.isNullOrBlank()) {
+                                        holder.geckoCurrentUrl = url
+                                        if (url != "about:blank") holder.geckoUrlInput = url
+                                    }
+                                }
+
+                                override fun onCanGoBack(session: GeckoSession, canGoBack: Boolean) {
+                                    holder.geckoCanBack = canGoBack
+                                }
+
+                                override fun onCanGoForward(session: GeckoSession, canGoForward: Boolean) {
+                                    holder.geckoCanForward = canGoForward
+                                }
                             }
+                            created.progressDelegate = object : GeckoSession.ProgressDelegate {
+                                override fun onProgressChange(session: GeckoSession, progressValue: Int) {
+                                    holder.geckoProgress = progressValue
+                                }
+                            }
+                            created.open(runtime)
+                            holder.geckoSession = created
+                            created.loadUri(holder.geckoUrlInput)
                         }
-
-                        override fun onCanGoBack(session: GeckoSession, canGoBack: Boolean) {
-                            canBack = canGoBack
-                        }
-
-                        override fun onCanGoForward(session: GeckoSession, canGoForward: Boolean) {
-                            canForward = canGoForward
-                        }
+                        GeckoView(ctx).apply { setSession(s) }
                     }
-                    s.progressDelegate = object : GeckoSession.ProgressDelegate {
-                        override fun onProgressChange(session: GeckoSession, progressValue: Int) {
-                            progress = progressValue
-                        }
-                    }
-                    s.open(runtime)
-                    session = s
-                    GeckoView(ctx).apply {
-                        setSession(s)
-                        s.loadUri(urlInput)
-                    }
-                }
-            )
+                )
+            }
             if (fullscreen) {
                 OutlinedButton(
                     onClick = {

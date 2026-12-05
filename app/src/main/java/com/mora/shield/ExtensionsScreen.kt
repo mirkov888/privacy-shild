@@ -81,9 +81,26 @@ fun ExtensionsScreen() {
                             .setAllowedInPrivateBrowsing(ext, true)
                             .accept(
                                 {
-                                    status = "$label terpasang & aktif di mode privat."
-                                    installing = null
-                                    refreshInstalled()
+                                    // Verifikasi akhir: pastikan ekstensi benar-benar
+                                    // terdaftar, aktif, dan diizinkan di mode privat.
+                                    GeckoEngine.runtime(context).webExtensionController.list().accept(
+                                        { list ->
+                                            val found = list?.firstOrNull { it.metaData.name == ext.metaData.name }
+                                            status = when {
+                                                found == null -> "$label terpasang, tapi belum muncul di daftar — ketuk Muat ulang daftar."
+                                                !found.metaData.enabled -> "$label terpasang tapi NONAKTIF."
+                                                !found.metaData.allowedInPrivateBrowsing -> "$label terpasang & aktif, tapi belum diizinkan di mode privat — nyalakan saklarnya di daftar Terpasang."
+                                                else -> "✓ ${found.metaData.name} ${found.metaData.version} aktif & diizinkan di mode privat. Tunggu ±1 menit agar daftar filternya selesai diunduh, lalu muat ulang halaman."
+                                            }
+                                            installing = null
+                                            refreshInstalled()
+                                        },
+                                        { e ->
+                                            status = "$label terpasang (verifikasi gagal: ${e?.message})."
+                                            installing = null
+                                            refreshInstalled()
+                                        }
+                                    )
                                 },
                                 { e ->
                                     status = "$label terpasang (izin privat gagal: ${e?.message})."

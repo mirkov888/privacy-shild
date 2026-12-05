@@ -7,6 +7,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.Environment
 import android.view.View
+import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -41,6 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -49,7 +51,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
@@ -61,9 +62,8 @@ import kotlin.concurrent.thread
 // =====================================================
 // Browser Privasi (rute 35) — dua mesin:
 // WebView (Chromium) dan GeckoView (Firefox).
-// Tanpa riwayat tersimpan; data sesi dibersihkan saat
-// keluar. Layout datar: toolbar ringkas di atas, area
-// web mengisi sisa layar dan menangani scroll sendiri.
+// Sesi dipertahankan saat keluar menu (BrowserSessionHolder);
+// hanya dibersihkan lewat tombol Hapus data.
 // =====================================================
 
 private val TRACKER_DOMAINS = listOf(
@@ -122,14 +122,7 @@ fun PrivacyBrowserScreen() {
 @Composable
 private fun WebViewBrowserContent() {
     val context = LocalContext.current
-    var urlInput by remember { mutableStateOf("https://duckduckgo.com") }
-    var currentUrl by remember { mutableStateOf("") }
-    var progress by remember { mutableStateOf(0) }
-    var jsOn by remember { mutableStateOf(true) }
-    var desktopMode by remember { mutableStateOf(false) }
-    var blockedCount by remember { mutableStateOf(0) }
-    var webView by remember { mutableStateOf<WebView?>(null) }
-    var status by remember { mutableStateOf("") }
+    val holder = BrowserSessionHolder
     var fullscreen by remember { mutableStateOf(false) }
     var showOptions by remember { mutableStateOf(false) }
     var customView by remember { mutableStateOf<View?>(null) }
@@ -166,12 +159,9 @@ private fun WebViewBrowserContent() {
         android.webkit.WebStorage.getInstance().deleteAllData()
     }
 
+    // Keluar menu TIDAK menghapus sesi — hanya pulihkan tampilan immersive.
     DisposableEffect(Unit) {
-        onDispose {
-            setImmersive(false)
-            clearSession(webView)
-            webView?.destroy()
-        }
+        onDispose { setImmersive(false) }
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -182,32 +172,31 @@ private fun WebViewBrowserContent() {
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
-                        urlInput, { urlInput = it },
+                        holder.webUrlInput, { holder.webUrlInput = it },
                         label = { Text("Alamat web") },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
                     Button(onClick = {
-                        var u = urlInput.trim()
+                        var u = holder.webUrlInput.trim()
                         if (!u.contains("://")) u = if (u.contains(".") && !u.contains(" ")) "https://$u" else "https://duckduckgo.com/?q=" + Uri.encode(u)
-                        webView?.loadUrl(u)
+                        holder.webView?.loadUrl(u)
                     }) { Text("Buka") }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { if (webView?.canGoBack() == true) webView?.goBack() }) {
+                    IconButton(onClick = { if (holder.webView?.canGoBack() == true) holder.webView?.goBack() }) {
                         Icon(Icons.Filled.ArrowBack, contentDescription = "Kembali")
                     }
-                    IconButton(onClick = { if (webView?.canGoForward() == true) webView?.goForward() }) {
+                    IconButton(onClick = { if (holder.webView?.canGoForward() == true) holder.webView?.goForward() }) {
                         Icon(Icons.Filled.ArrowForward, contentDescription = "Maju")
                     }
-                    IconButton(onClick = { webView?.reload() }) {
+                    IconButton(onClick = { holder.webView?.reload() }) {
                         Icon(Icons.Filled.Refresh, contentDescription = "Muat ulang")
                     }
                     IconButton(onClick = {
-                        clearSession(webView)
-                        blockedCount = 0
-                        status = "Data sesi dibersihkan."
-                        webView?.loadUrl("about:blank")
+                        clearSession(holder.webView)
+                        holder.resetWebView()
+                        holder.webStatus = "Data sesi dibersihkan."
                     }) {
                         Icon(Icons.Filled.Delete, contentDescription = "Hapus data")
                     }
@@ -223,18 +212,18 @@ private fun WebViewBrowserContent() {
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("JavaScript", style = MaterialTheme.typography.bodySmall)
-                            Switch(checked = jsOn, onCheckedChange = {
-                                jsOn = it
-                                webView?.settings?.javaScriptEnabled = it
-                                webView?.reload()
+                            Switch(checked = holder.webJsOn, onCheckedChange = {
+                                holder.webJsOn = it
+                                holder.webView?.settings?.javaScriptEnabled = it
+                                holder.webView?.reload()
                             })
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("Mode desktop", style = MaterialTheme.typography.bodySmall)
-                            Switch(checked = desktopMode, onCheckedChange = {
-                                desktopMode = it
-                                webView?.settings?.userAgentString = if (it) DESKTOP_UA else null
-                                webView?.reload()
+                            Switch(checked = holder.webDesktop, onCheckedChange = {
+                                holder.webDesktop = it
+                                holder.webView?.settings?.userAgentString = if (it) DESKTOP_UA else null
+                                holder.webView?.reload()
                             })
                         }
                     }
@@ -244,7 +233,7 @@ private fun WebViewBrowserContent() {
                             onClick = {
                                 filterUpdating = true
                                 thread {
-                                    status = FilterLists.update(context)
+                                    holder.webStatus = FilterLists.update(context)
                                     filterInfo = "Daftar filter: ${FilterLists.ruleCount} domain (diperbarui ${FilterLists.lastUpdated})"
                                     filterUpdating = false
                                 }
@@ -253,100 +242,108 @@ private fun WebViewBrowserContent() {
                         Text(filterInfo, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Text(
-                        "Tanpa riwayat tersimpan · cookie pihak ketiga mati · $blockedCount iklan/pelacak diblokir sesi ini · data dibersihkan saat keluar.",
+                        "Sesi dipertahankan saat keluar menu · cookie pihak ketiga mati · ${holder.webBlocked} iklan/pelacak diblokir sesi ini · tombol Hapus data membersihkan semuanya.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                if (progress in 1..99) {
-                    LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
+                if (holder.webProgress in 1..99) {
+                    LinearProgressIndicator(progress = { holder.webProgress / 100f }, modifier = Modifier.fillMaxWidth())
                 }
-                if (currentUrl.isNotBlank()) {
-                    Text(currentUrl, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                if (holder.webCurrentUrl.isNotBlank()) {
+                    Text(holder.webCurrentUrl, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 }
-                if (status.isNotBlank()) {
-                    Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (holder.webStatus.isNotBlank()) {
+                    Text(holder.webStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
 
         Box(Modifier.fillMaxWidth().weight(1f)) {
-            AndroidView(
-                modifier = Modifier.fillMaxSize(),
-                factory = { ctx ->
-                    WebView(ctx).apply {
-                        settings.javaScriptEnabled = jsOn
-                        settings.domStorageEnabled = true
-                        settings.cacheMode = WebSettings.LOAD_NO_CACHE
-                        settings.safeBrowsingEnabled = true
-                        settings.loadsImagesAutomatically = true
-                        settings.mediaPlaybackRequiresUserGesture = true
-                        CookieManager.getInstance().setAcceptCookie(true)
-                        CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
-                        webViewClient = object : WebViewClient() {
-                            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
-                                val host = request.url.host ?: return null
-                                if (TRACKER_DOMAINS.any { host == it || host.endsWith(".$it") } || FilterLists.isBlocked(host)) {
-                                    blockedCount++
-                                    return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+            key(holder.webSessionKey) {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { ctx ->
+                        val existing = holder.webView
+                        if (existing != null) {
+                            (existing.parent as? ViewGroup)?.removeView(existing)
+                            existing
+                        } else {
+                            WebView(ctx).apply {
+                                settings.javaScriptEnabled = holder.webJsOn
+                                settings.domStorageEnabled = true
+                                settings.cacheMode = WebSettings.LOAD_NO_CACHE
+                                settings.safeBrowsingEnabled = true
+                                settings.loadsImagesAutomatically = true
+                                settings.mediaPlaybackRequiresUserGesture = true
+                                CookieManager.getInstance().setAcceptCookie(true)
+                                CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
+                                webViewClient = object : WebViewClient() {
+                                    override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                                        val host = request.url.host ?: return null
+                                        if (TRACKER_DOMAINS.any { host == it || host.endsWith(".$it") } || FilterLists.isBlocked(host)) {
+                                            holder.webBlocked++
+                                            return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+                                        }
+                                        return null
+                                    }
+
+                                    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                                        val u = request.url
+                                        if (u.scheme == "http" && u.host != "127.0.0.1" && u.host != "localhost") {
+                                            view.loadUrl(u.buildUpon().scheme("https").build().toString())
+                                            return true
+                                        }
+                                        return false
+                                    }
+
+                                    override fun onPageFinished(view: WebView, url: String) {
+                                        holder.webCurrentUrl = url
+                                        if (url != "about:blank") holder.webUrlInput = url
+                                        // Sembunyikan wadah iklan umum (kosmetik dasar)
+                                        view.evaluateJavascript(
+                                            "(function(){var s=document.createElement('style');s.innerHTML='ins.adsbygoogle,[id^=\"google_ads\"],[class*=\"ad-banner\"],[class*=\"adsbygoogle\"],.ad-container,.advertisement{display:none!important}';document.head.appendChild(s);})()",
+                                            null
+                                        )
+                                    }
                                 }
-                                return null
-                            }
+                                webChromeClient = object : WebChromeClient() {
+                                    override fun onProgressChanged(view: WebView, newProgress: Int) {
+                                        holder.webProgress = newProgress
+                                    }
 
-                            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                                val u = request.url
-                                if (u.scheme == "http" && u.host != "127.0.0.1" && u.host != "localhost") {
-                                    view.loadUrl(u.buildUpon().scheme("https").build().toString())
-                                    return true
+                                    override fun onShowCustomView(view: View, callback: CustomViewCallback) {
+                                        customView = view
+                                        customCallback = callback
+                                        setImmersive(true)
+                                    }
+
+                                    override fun onHideCustomView() {
+                                        customView = null
+                                        customCallback = null
+                                        if (!fullscreen) setImmersive(false)
+                                    }
                                 }
-                                return false
-                            }
-
-                            override fun onPageFinished(view: WebView, url: String) {
-                                currentUrl = url
-                                if (url != "about:blank") urlInput = url
-                                // Sembunyikan wadah iklan umum (kosmetik dasar)
-                                view.evaluateJavascript(
-                                    "(function(){var s=document.createElement('style');s.innerHTML='ins.adsbygoogle,[id^=\"google_ads\"],[class*=\"ad-banner\"],[class*=\"adsbygoogle\"],.ad-container,.advertisement{display:none!important}';document.head.appendChild(s);})()",
-                                    null
-                                )
-                            }
-                        }
-                        webChromeClient = object : WebChromeClient() {
-                            override fun onProgressChanged(view: WebView, newProgress: Int) {
-                                progress = newProgress
-                            }
-
-                            override fun onShowCustomView(view: View, callback: CustomViewCallback) {
-                                customView = view
-                                customCallback = callback
-                                setImmersive(true)
-                            }
-
-                            override fun onHideCustomView() {
-                                customView = null
-                                customCallback = null
-                                if (!fullscreen) setImmersive(false)
+                                setDownloadListener { url, _, contentDisposition, mimeType, _ ->
+                                    runCatching {
+                                        val req = DownloadManager.Request(Uri.parse(url))
+                                        req.setMimeType(mimeType)
+                                        req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                                        req.setDestinationInExternalPublicDir(
+                                            Environment.DIRECTORY_DOWNLOADS,
+                                            android.webkit.URLUtil.guessFileName(url, contentDisposition, mimeType)
+                                        )
+                                        (ctx.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(req)
+                                        holder.webStatus = "Unduhan dimulai (folder Download)."
+                                    }.onFailure { holder.webStatus = "Unduhan gagal: ${it.message}" }
+                                }
+                                holder.webView = this
+                                loadUrl(holder.webUrlInput)
                             }
                         }
-                        setDownloadListener { url, _, contentDisposition, mimeType, _ ->
-                            runCatching {
-                                val req = DownloadManager.Request(Uri.parse(url))
-                                req.setMimeType(mimeType)
-                                req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                                req.setDestinationInExternalPublicDir(
-                                    Environment.DIRECTORY_DOWNLOADS,
-                                    android.webkit.URLUtil.guessFileName(url, contentDisposition, mimeType)
-                                )
-                                (ctx.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(req)
-                                status = "Unduhan dimulai (folder Download)."
-                            }.onFailure { status = "Unduhan gagal: ${it.message}" }
-                        }
-                        webView = this
-                        loadUrl(urlInput)
                     }
-                }
-            )
+                )
+            }
             if (fullscreen) {
                 OutlinedButton(
                     onClick = {
