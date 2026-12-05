@@ -217,6 +217,42 @@ fun MirrorScreen() {
         }
 
         MoraCard {
+            Text("RustDesk (remote desktop)", fontWeight = FontWeight.Bold)
+            Text(
+                "RustDesk adalah aplikasi terpisah (open-source) untuk mengendalikan laptop/PC dari HP dan sebaliknya — termasuk dari luar jaringan lokal. Mora Shield tidak menanam kliennya (aplikasi penuh dengan library native), tapi bisa membukanya dari sini. Di jaringan lokal yang sama, RustDesk juga bisa sambung langsung pakai IP tanpa server.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            val rustDeskInstalled = remember {
+                runCatching { context.packageManager.getPackageInfo("com.carriez.flutter_hbb", 0) }.isSuccess
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (rustDeskInstalled) {
+                    Button(onClick = {
+                        runCatching {
+                            context.packageManager.getLaunchIntentForPackage("com.carriez.flutter_hbb")?.let { context.startActivity(it) }
+                        }
+                    }) { Text("Buka RustDesk") }
+                } else {
+                    Button(onClick = {
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://rustdesk.com/download")))
+                        }
+                    }) { Text("Unduh RustDesk") }
+                }
+                OutlinedButton(onClick = {
+                    clipboard.setText(AnnotatedString("sudo apt install -y ./rustdesk-*.deb  # atau unduh dari rustdesk.com/download"))
+                    Store.message = "Perintah pasang RustDesk (laptop) disalin"
+                }) { Text("Salin perintah laptop") }
+            }
+            Text(
+                "Cara pakai: pasang RustDesk di laptop & HP → buka di laptop, catat ID + password sekali pakai → di HP masukkan ID itu. Untuk sambung langsung via IP lokal: aktifkan \"Direct IP access\" di pengaturan RustDesk laptop.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        MoraCard {
             Text("Catatan keamanan", fontWeight = FontWeight.Bold)
             Text(
                 "Kedua mode hanya bekerja di jaringan lokal dan hanya selama kamu menyalakannya. Selama mirror browser aktif, siapa pun di WiFi yang sama yang tahu alamatnya bisa melihat layarmu. Matikan setelah selesai.",

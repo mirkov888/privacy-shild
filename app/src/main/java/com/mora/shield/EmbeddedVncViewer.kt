@@ -43,9 +43,19 @@ fun EmbeddedVncViewerCard() {
     val context = LocalContext.current
     val surface = remember { VncSurface(context) }
     var password by remember { mutableStateOf("") }
+    var host by remember {
+        mutableStateOf(
+            context.getSharedPreferences("mora_linux", android.content.Context.MODE_PRIVATE).getString("vnc_host", "127.0.0.1") ?: "127.0.0.1"
+        )
+    }
+    var port by remember {
+        mutableStateOf(
+            context.getSharedPreferences("mora_linux", android.content.Context.MODE_PRIVATE).getString("vnc_port", "5901") ?: "5901"
+        )
+    }
     var keyboardText by remember { mutableStateOf("") }
     var connected by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("Belum terhubung · 127.0.0.1:5901") }
+    var status by remember { mutableStateOf("Belum terhubung · $host:$port") }
 
     DisposableEffect(surface) {
         surface.onStatus = { message, ready ->
@@ -57,6 +67,41 @@ fun EmbeddedVncViewerCard() {
 
     MoraCard {
         SectionHeader("Desktop Viewer bawaan Mora", status)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = host,
+                onValueChange = {
+                    host = it
+                    context.getSharedPreferences("mora_linux", android.content.Context.MODE_PRIVATE).edit().putString("vnc_host", it).apply()
+                },
+                modifier = Modifier.weight(1f),
+                label = { Text("Host / IP") },
+                singleLine = true
+            )
+            OutlinedTextField(
+                value = port,
+                onValueChange = {
+                    port = it.filter { c -> c.isDigit() }.take(5)
+                    context.getSharedPreferences("mora_linux", android.content.Context.MODE_PRIVATE).edit().putString("vnc_port", port).apply()
+                },
+                modifier = Modifier.weight(0.5f),
+                label = { Text("Port") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number)
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = {
+                host = "127.0.0.1"; port = "5901"
+                context.getSharedPreferences("mora_linux", android.content.Context.MODE_PRIVATE).edit()
+                    .putString("vnc_host", host).putString("vnc_port", port).apply()
+            }) { Text("Linux di HP ini") }
+            Text(
+                "Untuk laptop: isi IP laptop + port 5900 (x11vnc).",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
         OutlinedTextField(
             value = password,
             onValueChange = { password = it.take(8) },
@@ -68,7 +113,7 @@ fun EmbeddedVncViewerCard() {
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(enabled = !connected, onClick = {
-                surface.connect("127.0.0.1", 5901, password)
+                surface.connect(host.trim().ifBlank { "127.0.0.1" }, port.toIntOrNull() ?: 5901, password)
                 password = ""
             }) { Text("Hubungkan") }
             OutlinedButton(enabled = connected, onClick = { surface.disconnect() }) { Text("Putuskan") }
