@@ -56,6 +56,8 @@ object Store {
     var textDialogOpen by mutableStateOf(false)
     var pendingExplain by mutableStateOf<String?>(null)
     var requestedTab by mutableStateOf<Int?>(null)
+    /** True saat Browser Privasi dalam mode layar penuh (menyembunyikan pemilih mesin). */
+    var browserFullscreen by mutableStateOf(false)
 
     /** Log terminal bersama (layar Linux + tab Terminal): proses pasang & keluaran shell. */
     val terminalLog = mutableStateListOf<String>()

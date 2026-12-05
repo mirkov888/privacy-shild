@@ -17,6 +17,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,11 +25,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -48,6 +52,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -91,6 +96,7 @@ fun PrivacyBrowserScreen() {
         )
     }
     Column(Modifier.fillMaxSize()) {
+        if (!Store.browserFullscreen) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
@@ -111,6 +117,7 @@ fun PrivacyBrowserScreen() {
                 },
                 label = { Text("GeckoView · ekstensi") }
             )
+        }
         }
         Box(Modifier.weight(1f)) {
             if (engine == 1) GeckoBrowserContent() else WebViewBrowserContent()
@@ -161,8 +168,13 @@ private fun WebViewBrowserContent() {
 
     // Keluar menu TIDAK menghapus sesi — hanya pulihkan tampilan immersive.
     DisposableEffect(Unit) {
-        onDispose { setImmersive(false) }
+        onDispose {
+            setImmersive(false)
+            Store.browserFullscreen = false
+        }
     }
+
+    LaunchedEffect(fullscreen) { Store.browserFullscreen = fullscreen }
 
     Column(Modifier.fillMaxSize()) {
         if (!fullscreen) {
@@ -200,12 +212,14 @@ private fun WebViewBrowserContent() {
                     }) {
                         Icon(Icons.Filled.Delete, contentDescription = "Hapus data")
                     }
-                    OutlinedButton(onClick = {
+                    IconButton(onClick = {
                         fullscreen = true
                         setImmersive(true)
-                    }) { Text("Layar penuh") }
-                    OutlinedButton(onClick = { showOptions = !showOptions }) {
-                        Text(if (showOptions) "Tutup opsi" else "Opsi")
+                    }) {
+                        Icon(FullscreenIcon, contentDescription = "Layar penuh")
+                    }
+                    IconButton(onClick = { showOptions = !showOptions }) {
+                        Icon(Icons.Filled.Settings, contentDescription = "Opsi")
                     }
                 }
                 if (showOptions) {
@@ -345,13 +359,18 @@ private fun WebViewBrowserContent() {
                 )
             }
             if (fullscreen) {
-                OutlinedButton(
-                    onClick = {
-                        fullscreen = false
-                        setImmersive(false)
-                    },
-                    modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
-                ) { Text("Keluar layar penuh") }
+                Box(
+                    Modifier.align(Alignment.BottomEnd).padding(16.dp)
+                        .size(48.dp).clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.75f))
+                        .clickable {
+                            fullscreen = false
+                            setImmersive(false)
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(FullscreenExitIcon, contentDescription = "Keluar layar penuh", tint = MaterialTheme.colorScheme.onSurface)
+                }
             }
             customView?.let { cv ->
                 AndroidView(

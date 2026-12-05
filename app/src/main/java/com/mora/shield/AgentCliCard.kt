@@ -120,6 +120,18 @@ private val TASK_TEMPLATES = listOf(
 
 private val URL_REGEX = Regex("https://\\S+")
 
+/** Pastikan biner prasyarat ada (rootfs dasar sering tanpa curl/npm); pasang via PM distro bila belum. */
+private fun ensurePkgs(selId: String, checkBin: String, pkgs: String): String {
+    val install = when (selId) {
+        "alpine" -> "apk add --no-cache $pkgs"
+        "arch" -> "pacman -Sy --noconfirm $pkgs"
+        "fedora" -> "dnf install -y $pkgs"
+        "void" -> "xbps-install -Sy $pkgs"
+        else -> "apt-get update && apt-get install -y $pkgs"
+    }
+    return "command -v $checkBin >/dev/null 2>&1 || ($install)"
+}
+
 @Composable
 private fun StatusDot(installed: Boolean?, modifier: Modifier = Modifier) {
     val color = when (installed) {
@@ -307,11 +319,11 @@ fun AgentCliCard(selId: String, runShell: (String, String) -> Unit, shellBusy: B
             Text("1 · Pasang", fontWeight = FontWeight.Bold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Button(
-                    onClick = { runShell(selId, PATH_PREFIX + agent.installCmd) },
+                    onClick = { runShell(selId, PATH_PREFIX + ensurePkgs(selId, "curl", "curl bash ca-certificates") + "; " + agent.installCmd) },
                     enabled = !shellBusy && !installed
                 ) { Text(if (installed) "Sudah terpasang" else "Pasang ${agent.label}") }
                 if (installed) {
-                    OutlinedButton(onClick = { runShell(selId, PATH_PREFIX + agent.installCmd) }, enabled = !shellBusy) {
+                    OutlinedButton(onClick = { runShell(selId, PATH_PREFIX + ensurePkgs(selId, "curl", "curl bash ca-certificates") + "; " + agent.installCmd) }, enabled = !shellBusy) {
                         Text("Pasang ulang / perbarui")
                     }
                 }
@@ -486,7 +498,7 @@ private fun RouterCard(selId: String, runShell: (String, String) -> Unit, shellB
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
-                onClick = { runShell(selId, PATH_PREFIX + "npm install -g @alexmai/9router") },
+                onClick = { runShell(selId, PATH_PREFIX + ensurePkgs(selId, "npm", "nodejs npm") + "; npm install -g @alexmai/9router") },
                 enabled = !shellBusy && !routerInstalled
             ) { Text(if (routerInstalled) "Sudah terpasang" else "Pasang") }
             OutlinedButton(

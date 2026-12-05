@@ -2,6 +2,8 @@ package com.mora.shield
 
 import android.app.Activity
 import android.net.Uri
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,6 +11,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowForward
@@ -24,6 +28,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
@@ -69,8 +75,13 @@ fun GeckoBrowserContent() {
 
     // Keluar menu TIDAK menutup sesi — hanya pulihkan tampilan immersive.
     DisposableEffect(Unit) {
-        onDispose { setImmersive(false) }
+        onDispose {
+            setImmersive(false)
+            Store.browserFullscreen = false
+        }
     }
+
+    LaunchedEffect(fullscreen) { Store.browserFullscreen = fullscreen }
 
     Column(Modifier.fillMaxSize()) {
         if (!fullscreen) {
@@ -107,11 +118,15 @@ fun GeckoBrowserContent() {
                     }) {
                         Icon(Icons.Filled.Delete, contentDescription = "Hapus sesi")
                     }
-                    OutlinedButton(onClick = {
+                    IconButton(onClick = {
                         fullscreen = true
                         setImmersive(true)
-                    }) { Text("Layar penuh") }
-                    OutlinedButton(onClick = { Store.requestedTab = 36 }) { Text("Ekstensi") }
+                    }) {
+                        Icon(FullscreenIcon, contentDescription = "Layar penuh")
+                    }
+                    IconButton(onClick = { Store.requestedTab = 36 }) {
+                        Icon(ExtensionIcon, contentDescription = "Ekstensi")
+                    }
                 }
                 if (holder.geckoProgress in 1..99) {
                     LinearProgressIndicator(progress = { holder.geckoProgress / 100f }, modifier = Modifier.fillMaxWidth())
@@ -175,13 +190,18 @@ fun GeckoBrowserContent() {
                 )
             }
             if (fullscreen) {
-                OutlinedButton(
-                    onClick = {
-                        fullscreen = false
-                        setImmersive(false)
-                    },
-                    modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
-                ) { Text("Keluar layar penuh") }
+                Box(
+                    Modifier.align(Alignment.BottomEnd).padding(16.dp)
+                        .size(48.dp).clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.75f))
+                        .clickable {
+                            fullscreen = false
+                            setImmersive(false)
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(FullscreenExitIcon, contentDescription = "Keluar layar penuh", tint = MaterialTheme.colorScheme.onSurface)
+                }
             }
         }
     }
