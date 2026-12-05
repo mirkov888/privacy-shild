@@ -274,7 +274,7 @@ fun AiAssistantScreen() {
             FilterChip(mode == "API", { mode = "API"; AiSettings.setMode(ctx, "API") }, { Text("API") })
             FilterChip(mode == "LOKAL", { mode = "LOKAL"; AiSettings.setMode(ctx, "LOKAL") }, { Text("Lokal") })
             Spacer(Modifier.weight(1f))
-            listOf("Chat", "Terjemah", "Jelaskan").forEachIndexed { i, label ->
+            listOf("Chat", "Terjemah", "Jelaskan", "Agent").forEachIndexed { i, label ->
                 FilterChip(tab == i, { tab = i }, { Text(label) })
             }
         }
@@ -321,6 +321,9 @@ fun AiAssistantScreen() {
                         }
                     }
                 }
+            }
+            3 -> { // Agent Linux
+                Box(Modifier.weight(1f)) { AgentTab(mode, provider, params) }
             }
             else -> { // ---------- Chat ala Claude ----------
                 Text(

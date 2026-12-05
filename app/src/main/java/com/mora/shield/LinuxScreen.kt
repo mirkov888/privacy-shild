@@ -3,6 +3,8 @@ package com.mora.shield
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -23,6 +25,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -384,6 +387,13 @@ fun LinuxScreen() {
     var busySvc by remember { mutableStateOf(false) }
     var nmapTarget by remember { mutableStateOf("") }
     var nmapPreset by remember { mutableStateOf("-F") }
+    var webPort by remember { mutableStateOf("80") }
+    var webOpen by remember { mutableStateOf(false) }
+    var fbPath by remember { mutableStateOf("/root") }
+    var fbEntries by remember { mutableStateOf<List<String>>(emptyList()) }
+    var fbBusy by remember { mutableStateOf(false) }
+    var fbEditPath by remember { mutableStateOf<String?>(null) }
+    var fbEditText by remember { mutableStateOf("") }
 
     fun refresh() {
         if (busy) return
@@ -597,6 +607,63 @@ fun LinuxScreen() {
             }
             busySvc = false
             refreshSvcStatus(id)
+        }
+    }
+
+    fun fbList(id: String, path: String) {
+        if (fbBusy) return
+        fbBusy = true
+        thread {
+            if (ensureMounted(id)) {
+                val r = "$LINUX_BASE/$id"
+                val res = Root.sh("chroot $r /bin/sh -c " + Root.quote("cd " + Root.quote(path) + " 2>/dev/null && ls -1Ap"))
+                if (res.ok) {
+                    fbPath = path
+                    fbEntries = res.out.lines().map { it.trim() }.filter { it.isNotBlank() }
+                } else {
+                    status = "Tidak bisa membuka $path: ${res.out.take(200)}"
+                }
+            }
+            fbBusy = false
+        }
+    }
+
+    fun fbOpenFile(id: String, path: String) {
+        if (fbBusy) return
+        fbBusy = true
+        thread {
+            if (ensureMounted(id)) {
+                val r = "$LINUX_BASE/$id"
+                val sizeRes = Root.sh("chroot $r /bin/sh -c " + Root.quote("stat -c %s " + Root.quote(path) + " 2>/dev/null || wc -c < " + Root.quote(path)))
+                val size = sizeRes.out.trim().lines().firstOrNull()?.trim()?.toLongOrNull() ?: -1L
+                if (size in 0..262144) {
+                    val res = Root.sh("chroot $r /bin/sh -c " + Root.quote("cat " + Root.quote(path)))
+                    fbEditText = res.out
+                    fbEditPath = path
+                } else {
+                    status = "Berkas terlalu besar untuk diedit (${if (size >= 0) "${size / 1024} KB" else "ukuran tidak diketahui"}; batas 256 KB)."
+                }
+            }
+            fbBusy = false
+        }
+    }
+
+    fun fbSaveFile(id: String) {
+        val path = fbEditPath ?: return
+        if (fbBusy) return
+        fbBusy = true
+        thread {
+            try {
+                val tmp = File(context.cacheDir, "mora-fb-edit.txt")
+                tmp.writeText(fbEditText)
+                val dest = "$LINUX_BASE/$id$path"
+                val res = Root.sh("cp " + Root.quote(tmp.absolutePath) + " " + Root.quote(dest) + " && echo OK")
+                status = if (res.ok && res.out.contains("OK")) "Tersimpan: $path" else "Simpan gagal: ${res.out.take(200)}"
+                if (res.ok) fbEditPath = null
+            } catch (e: Exception) {
+                status = "Simpan gagal: ${e.message}"
+            }
+            fbBusy = false
         }
     }
 
@@ -1326,6 +1393,127 @@ fun LinuxScreen() {
                     enabled = !busy && nmapTarget.isNotBlank(),
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Pindai") }
+            }
+
+            // ---------- Pratinjau Web ----------
+            MoraCard {
+                Text("Pratinjau Web — $selId", fontWeight = FontWeight.Bold)
+                Text(
+                    "Buka server web yang berjalan di distro (nginx, Node, Python http.server, dll.) langsung di aplikasi.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("80", "8080", "3000", "8000", "5000").forEach { p ->
+                        FilterChip(webPort == p, { webPort = p }, { Text(p) })
+                    }
+                }
+                OutlinedTextField(
+                    webPort, { webPort = it.filter { c -> c.isDigit() } },
+                    label = { Text("Port") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { webOpen = true }, enabled = webPort.isNotBlank()) { Text("Buka pratinjau") }
+                    if (webOpen) {
+                        OutlinedButton(onClick = { webOpen = false }) { Text("Tutup") }
+                    }
+                }
+                if (webOpen) {
+                    AndroidView(
+                        factory = { ctx ->
+                            WebView(ctx).apply {
+                                webViewClient = WebViewClient()
+                                settings.javaScriptEnabled = true
+                                settings.domStorageEnabled = true
+                                loadUrl("http://127.0.0.1:${webPort}/")
+                            }
+                        },
+                        update = { wv ->
+                            val url = "http://127.0.0.1:${webPort}/"
+                            if (wv.url != url) wv.loadUrl(url)
+                        },
+                        modifier = Modifier.fillMaxWidth().height(420.dp)
+                    )
+                }
+            }
+
+            // ---------- File Browser ----------
+            MoraCard {
+                Text("File Browser — $selId", fontWeight = FontWeight.Bold)
+                Text(
+                    "Jelajahi berkas di dalam distro. Ketuk folder untuk masuk, ketuk berkas teks untuk mengedit (maks 256 KB).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        fbPath,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedButton(onClick = { fbList(selId, fbPath) }, enabled = !fbBusy) { Text("Muat") }
+                }
+                if (fbPath != "/") {
+                    TextButton(
+                        onClick = {
+                            val parent = fbPath.trimEnd('/').substringBeforeLast('/').ifBlank { "/" }
+                            fbList(selId, parent)
+                        },
+                        enabled = !fbBusy
+                    ) { Text("Folder induk (..)") }
+                }
+                if (fbEntries.isEmpty()) {
+                    Text(
+                        "Ketuk Muat untuk menampilkan isi folder.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+                    fbEntries.forEach { entry ->
+                        val isDir = entry.endsWith("/")
+                        val name = entry.trimEnd('/')
+                        TextButton(
+                            onClick = {
+                                val full = if (fbPath == "/") "/$name" else "$fbPath/$name"
+                                if (isDir) fbList(selId, full) else fbOpenFile(selId, full)
+                            },
+                            enabled = !fbBusy,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                entry,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontFamily = FontFamily.Monospace,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                }
+            }
+
+            fbEditPath?.let { path ->
+                AlertDialog(
+                    onDismissRequest = { fbEditPath = null },
+                    title = { Text(path, style = MaterialTheme.typography.titleSmall, fontFamily = FontFamily.Monospace) },
+                    text = {
+                        OutlinedTextField(
+                            fbEditText, { fbEditText = it },
+                            modifier = Modifier.fillMaxWidth().height(320.dp),
+                            textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { fbSaveFile(selId) }, enabled = !fbBusy) { Text("Simpan") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { fbEditPath = null }) { Text("Batal") }
+                    }
+                )
             }
 
             // ---------- Desktop + VNC ----------

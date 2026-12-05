@@ -55,7 +55,7 @@ import kotlin.concurrent.thread
 
 private const val TERM_BASE = "/data/local/mora-linux"
 
-private fun ensureMountedTerm(id: String): Boolean {
+fun ensureMountedTerm(id: String): Boolean {
     val r = "$TERM_BASE/$id"
     val chk = Root.sh("grep -q ' $r/proc ' /proc/mounts && echo 1 || echo 0")
     if (chk.out.trim() == "1") return true
