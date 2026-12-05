@@ -68,6 +68,7 @@ fun MoreScreen(onSelect: (Int) -> Unit) {
             MoreEntry("Dexopt per Aplikasi", "Kompilasi kode aplikasi pilihan dengan filter ART (verify/speed-profile/speed)", Icons.Filled.Build, 32),
             MoreEntry("Mode Pengembang", "Screenshot tidak hitam, refresh rate maksimum 120 Hz, salin log & info build", Icons.Filled.Build, 33),
             MoreEntry("Browser Privasi", "Browser tanpa riwayat: blokir pelacak, cookie pihak ketiga mati, data dibersihkan saat keluar", Icons.Filled.Lock, 35),
+            MoreEntry("Ekstensi Browser", "Kelola ekstensi GeckoView (uBlock Origin dll.), cari & pasang dari AMO resmi", Icons.Filled.Star, 36),
             MoreEntry("Alat", "Diagnostik, pemantauan layar, Kernel Manager, dan utilitas", Icons.Filled.List, 6)
         ),
         "Audio" to listOf(

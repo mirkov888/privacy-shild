@@ -108,10 +108,10 @@ fun PrivacyBrowserScreen() {
             )
         }
         if (engine == 1) {
-            GeckoBrowserContent()
+            Box(Modifier.weight(1f)) { GeckoBrowserContent() }
             return@Column
         }
-        WebViewBrowserContent()
+        Box(Modifier.weight(1f)) { WebViewBrowserContent() }
     }
 }
 
