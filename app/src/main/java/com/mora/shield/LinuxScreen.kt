@@ -1328,6 +1328,9 @@ fun LinuxScreen() {
                 ) { Text("Tambah perintah") }
             }
 
+            // ---------- Agent AI CLI ----------
+            AgentCliCard(selId, { id, cmd -> runShell(id, cmd) }, busy)
+
             // ---------- Layanan umum ----------
             MoraCard {
                 Text("Layanan umum — $selId", fontWeight = FontWeight.Bold)
