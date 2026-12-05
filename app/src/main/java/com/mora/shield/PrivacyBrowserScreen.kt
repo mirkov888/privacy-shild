@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.DownloadManager
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Environment
 import android.view.View
@@ -58,9 +59,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.webkit.ProxyConfig
+import androidx.webkit.ProxyController
+import androidx.webkit.WebViewFeature
 import java.io.ByteArrayInputStream
 import kotlin.concurrent.thread
 
@@ -86,6 +91,23 @@ private val TRACKER_DOMAINS = listOf(
 private const val DESKTOP_UA =
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
+private fun orbotInstalled(context: Context): Boolean =
+    try {
+        context.packageManager.getPackageInfo("org.torproject.android", 0)
+        true
+    } catch (_: Exception) {
+        false
+    }
+
+private fun orbotRunning(): Boolean = try {
+    java.net.Socket().use { s ->
+        s.connect(java.net.InetSocketAddress("127.0.0.1", 9050), 1500)
+        true
+    }
+} catch (_: Exception) {
+    false
+}
+
 @Composable
 fun PrivacyBrowserScreen() {
     val context = LocalContext.current
@@ -95,6 +117,33 @@ fun PrivacyBrowserScreen() {
             context.getSharedPreferences("mora_browser", Context.MODE_PRIVATE).getInt("engine", 0)
         )
     }
+    var torOn by remember {
+        mutableStateOf(
+            context.getSharedPreferences("mora_browser", Context.MODE_PRIVATE).getBoolean("tor", false)
+        )
+    }
+    var torStatus by remember { mutableStateOf("") }
+    var orbotOk by remember { mutableStateOf(false) }
+    var orbotUp by remember { mutableStateOf(false) }
+
+    LaunchedEffect(torOn) {
+        if (torOn) {
+            torStatus = "Memeriksa Orbot…"
+            thread {
+                orbotOk = orbotInstalled(context)
+                orbotUp = orbotOk && orbotRunning()
+                torStatus = when {
+                    !orbotOk -> "Orbot belum terpasang — pasang dulu, lalu nyalakan Tor di Orbot."
+                    !orbotUp -> "Orbot terpasang tapi belum berjalan — buka Orbot dan nyalakan Tor."
+                    engine == 1 -> "Orbot berjalan. Untuk GeckoView, aktifkan Mode VPN di Orbot agar semua lalu lintas lewat Tor."
+                    else -> "Orbot berjalan — WebView lewat Tor (SOCKS5 127.0.0.1:9050)."
+                }
+            }
+        } else {
+            torStatus = ""
+        }
+    }
+
     Column(Modifier.fillMaxSize()) {
         if (!Store.browserFullscreen) {
         Row(
@@ -117,17 +166,50 @@ fun PrivacyBrowserScreen() {
                 },
                 label = { Text("GeckoView · ekstensi") }
             )
+            androidx.compose.material3.FilterChip(
+                selected = torOn,
+                onClick = {
+                    torOn = !torOn
+                    context.getSharedPreferences("mora_browser", Context.MODE_PRIVATE).edit().putBoolean("tor", torOn).apply()
+                },
+                label = { Text("Tor (Orbot)") }
+            )
+        }
+        if (torOn) {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                if (torStatus.isNotBlank()) {
+                    Text(torStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (!orbotOk) {
+                        OutlinedButton(onClick = {
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=org.torproject.android")))
+                            }
+                        }) { Text("Pasang Orbot") }
+                    } else if (!orbotUp) {
+                        OutlinedButton(onClick = {
+                            runCatching {
+                                context.packageManager.getLaunchIntentForPackage("org.torproject.android")?.let { context.startActivity(it) }
+                            }
+                        }) { Text("Buka Orbot") }
+                    }
+                }
+            }
         }
         }
         Box(Modifier.weight(1f)) {
-            if (engine == 1) GeckoBrowserContent() else WebViewBrowserContent()
+            if (engine == 1) GeckoBrowserContent() else WebViewBrowserContent(torOn)
         }
     }
 }
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun WebViewBrowserContent() {
+private fun WebViewBrowserContent(torOn: Boolean) {
     val context = LocalContext.current
     val holder = BrowserSessionHolder
     var fullscreen by remember { mutableStateOf(false) }
@@ -175,6 +257,26 @@ private fun WebViewBrowserContent() {
     }
 
     LaunchedEffect(fullscreen) { Store.browserFullscreen = fullscreen }
+
+    // Mode Tor: arahkan WebView ke SOCKS5 Orbot (127.0.0.1:9050).
+    LaunchedEffect(torOn) {
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
+            val executor = ContextCompat.getMainExecutor(context)
+            if (torOn) {
+                val config = ProxyConfig.Builder()
+                    .addProxyRule("socks5://127.0.0.1:9050")
+                    .addBypassRule("127.0.0.1")
+                    .addBypassRule("localhost")
+                    .addDirect()
+                    .build()
+                ProxyController.getInstance().setProxyOverride(config, executor) { holder.webView?.reload() }
+            } else {
+                ProxyController.getInstance().clearProxyOverride(executor) { holder.webView?.reload() }
+            }
+        } else if (torOn) {
+            holder.webStatus = "WebView di HP ini tidak mendukung pengaturan proxy — gunakan Mode VPN Orbot."
+        }
+    }
 
     Column(Modifier.fillMaxSize()) {
         if (!fullscreen) {

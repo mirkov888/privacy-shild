@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
@@ -69,6 +70,9 @@ fun MoreScreen(onSelect: (Int) -> Unit) {
             MoreEntry("Mode Pengembang", "Screenshot tidak hitam, refresh rate maksimum 120 Hz, salin log & info build", Icons.Filled.Build, 33),
             MoreEntry("Browser Privasi", "Browser tanpa riwayat: blokir pelacak, cookie pihak ketiga mati, data dibersihkan saat keluar", Icons.Filled.Lock, 35),
             MoreEntry("Ekstensi Browser", "Kelola ekstensi GeckoView (uBlock Origin dll.), cari & pasang dari AMO resmi", Icons.Filled.Star, 36),
+            MoreEntry("Backup Aplikasi", "Cadangkan APK + data aplikasi lewat root, pulihkan kapan pun (mis. setelah ganti ROM)", Icons.Filled.Refresh, 37),
+            MoreEntry("Firewall per Aplikasi", "Blokir akses WiFi / data seluler per aplikasi lewat iptables", Icons.Filled.Lock, 38),
+            MoreEntry("Ad-blocker Hosts", "Blokir iklan & pelacak se-sistem lewat file hosts systemless + whitelist", Icons.Filled.List, 39),
             MoreEntry("Alat", "Diagnostik, pemantauan layar, Kernel Manager, dan utilitas", Icons.Filled.List, 6)
         ),
         "Audio" to listOf(
