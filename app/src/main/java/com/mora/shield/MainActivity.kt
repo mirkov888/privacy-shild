@@ -255,6 +255,7 @@ fun MoraApp() {
         32 -> "Dexopt per Aplikasi"
         33 -> "Mode Pengembang"
         34 -> "Terminal"
+        35 -> "Browser Privasi"
         9 -> "Keamanan & Privasi"
         10 -> "Statistik Jaringan"
         else -> "Lainnya"
@@ -397,6 +398,7 @@ fun MoraApp() {
                         32 -> DexoptScreen()
                         33 -> DevModeScreen()
                         34 -> TerminalHubScreen()
+                        35 -> PrivacyBrowserScreen()
                         9 -> ActivityMonitorScreen(initialSection = "SECURITY")
                         10 -> ActivityMonitorScreen(initialSection = "NETWORK")
                     }

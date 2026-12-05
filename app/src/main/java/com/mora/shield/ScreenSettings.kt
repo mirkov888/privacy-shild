@@ -27,10 +27,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.draw.clip
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -73,6 +75,20 @@ private fun ThemeSettingsCard() {
                         selected = ThemePrefs.mode == mode,
                         onClick = {
                             ThemePrefs.mode = mode
+                            ThemePrefs.save(ctx)
+                        },
+                        label = { Text(label) }
+                    )
+                }
+        }
+        Text("Gaya tampilan", style = MaterialTheme.typography.labelLarge)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(ThemePrefs.STYLE_STANDARD to "Standar", ThemePrefs.STYLE_GLASS to "Liquid Glass")
+                .forEach { (style, label) ->
+                    FilterChip(
+                        selected = ThemePrefs.style == style,
+                        onClick = {
+                            ThemePrefs.style = style
                             ThemePrefs.save(ctx)
                         },
                         label = { Text(label) }
@@ -123,6 +139,105 @@ private fun ThemeSettingsCard() {
                     ThemePrefs.save(ctx)
                 }
             )
+        }
+    }
+}
+
+@Composable
+private fun BackupSettingsCard() {
+    val ctx = LocalContext.current
+    var message by remember { mutableStateOf("") }
+
+    fun buildExportJson(): String {
+        val root = org.json.JSONObject()
+        root.put("app", "mora-shield")
+        root.put("version", 1)
+        val prefsObj = org.json.JSONObject()
+        val dir = java.io.File(ctx.applicationInfo.dataDir, "shared_prefs")
+        dir.listFiles { f -> f.name.endsWith(".xml") }?.forEach { f ->
+            val name = f.name.removeSuffix(".xml")
+            val fileObj = org.json.JSONObject()
+            ctx.getSharedPreferences(name, Context.MODE_PRIVATE).all.forEach { (k, v) ->
+                val entry = org.json.JSONObject()
+                when (v) {
+                    is String -> { entry.put("t", "s"); entry.put("v", v) }
+                    is Boolean -> { entry.put("t", "b"); entry.put("v", v) }
+                    is Int -> { entry.put("t", "i"); entry.put("v", v) }
+                    is Long -> { entry.put("t", "l"); entry.put("v", v) }
+                    is Float -> { entry.put("t", "f"); entry.put("v", v.toDouble()) }
+                    is Set<*> -> { entry.put("t", "ss"); entry.put("v", org.json.JSONArray(v.map { it.toString() })) }
+                    else -> return@forEach
+                }
+                fileObj.put(k, entry)
+            }
+            prefsObj.put(name, fileObj)
+        }
+        root.put("prefs", prefsObj)
+        return root.toString(2)
+    }
+
+    fun applyImportJson(text: String): String {
+        val root = org.json.JSONObject(text)
+        if (root.optString("app") != "mora-shield") return "File bukan cadangan Mora Shield."
+        val prefsObj = root.getJSONObject("prefs")
+        var files = 0
+        var keys = 0
+        val names = prefsObj.keys()
+        while (names.hasNext()) {
+            val name = names.next()
+            val fileObj = prefsObj.getJSONObject(name)
+            val editor = ctx.getSharedPreferences(name, Context.MODE_PRIVATE).edit()
+            editor.clear()
+            val ks = fileObj.keys()
+            while (ks.hasNext()) {
+                val k = ks.next()
+                val entry = fileObj.getJSONObject(k)
+                when (entry.getString("t")) {
+                    "s" -> editor.putString(k, entry.getString("v"))
+                    "b" -> editor.putBoolean(k, entry.getBoolean("v"))
+                    "i" -> editor.putInt(k, entry.getInt("v"))
+                    "l" -> editor.putLong(k, entry.getLong("v"))
+                    "f" -> editor.putFloat(k, entry.getDouble("v").toFloat())
+                    "ss" -> {
+                        val arr = entry.getJSONArray("v")
+                        val set = mutableSetOf<String>()
+                        for (i in 0 until arr.length()) set.add(arr.getString(i))
+                        editor.putStringSet(k, set)
+                    }
+                }
+                keys++
+            }
+            editor.apply()
+            files++
+        }
+        return "Impor selesai: $keys pengaturan dari $files berkas. Aplikasi dimuat ulang…"
+    }
+
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) {
+            runCatching {
+                ctx.contentResolver.openOutputStream(uri)?.use { it.write(buildExportJson().toByteArray()) }
+                message = "Pengaturan diekspor. File ini berisi kunci API yang tersimpan di HP — simpan di tempat aman."
+            }.onFailure { message = "Ekspor gagal: ${it.message}" }
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching {
+                val text = ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.readText() ?: error("file kosong")
+                message = applyImportJson(text)
+                (ctx as? android.app.Activity)?.recreate()
+            }.onFailure { message = "Impor gagal: ${it.message}" }
+        }
+    }
+
+    SectionCard("Cadangan pengaturan", "Ekspor semua pengaturan Mora Shield ke satu file JSON, atau impor kembali. File berisi kunci API yang tersimpan di HP — jaga baik-baik.") {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { exportLauncher.launch("mora-shield-settings.json") }) { Text("Ekspor pengaturan") }
+            OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) }) { Text("Impor pengaturan") }
+        }
+        if (message.isNotBlank()) {
+            Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -202,6 +317,7 @@ fun SettingsScreen() {
     ) {
         PageIntro("Pengaturan", "Atur perlindungan privasi dan perilaku sistem dari satu tempat.")
         ThemeSettingsCard()
+        BackupSettingsCard()
         BannerSettingsCard()
         if (Store.installed) PolicyProfilesCard()
         if (!Store.installed) {

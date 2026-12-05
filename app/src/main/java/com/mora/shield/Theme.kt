@@ -2,7 +2,10 @@ package com.mora.shield
 
 import android.content.Context
 import android.os.Build
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -15,6 +18,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
@@ -146,17 +151,47 @@ fun MoraTheme(content: @Composable () -> Unit) {
             )
         }
     }
-    MaterialTheme(colorScheme = scheme, typography = MoraTypography, shapes = MoraShapes, content = content)
+    val glass = ThemePrefs.style == ThemePrefs.STYLE_GLASS
+    val finalScheme = if (glass) {
+        if (dark) scheme.copy(
+            background = Color.Transparent,
+            surface = Color(0xFF16211B).copy(alpha = 0.55f),
+            surfaceVariant = Color(0xFF202B25).copy(alpha = 0.45f),
+            surfaceContainer = Color(0xFF16211B).copy(alpha = 0.55f),
+            surfaceContainerHigh = Color(0xFF1C2A21).copy(alpha = 0.6f)
+        ) else scheme.copy(
+            background = Color.Transparent,
+            surface = Color.White.copy(alpha = 0.55f),
+            surfaceVariant = Color.White.copy(alpha = 0.45f),
+            surfaceContainer = Color.White.copy(alpha = 0.55f),
+            surfaceContainerHigh = Color.White.copy(alpha = 0.65f)
+        )
+    } else scheme
+    MaterialTheme(colorScheme = finalScheme, typography = MoraTypography, shapes = MoraShapes) {
+        if (glass) {
+            val gradient = if (dark) Brush.verticalGradient(
+                listOf(Color(0xFF0B100E), Color(0xFF14301F), Color(0xFF0B100E))
+            ) else Brush.verticalGradient(
+                listOf(Color(0xFFEAF6EE), Color(0xFFCDEED9), Color(0xFFFFFFFF))
+            )
+            Box(Modifier.fillMaxSize().background(gradient)) { content() }
+        } else {
+            content()
+        }
+    }
 }
 
-/** Preferensi tema pengguna: mode terang/gelap, warna aksen, dan warna dinamis. */
+/** Preferensi tema pengguna: mode terang/gelap, warna aksen, gaya tampilan, dan warna dinamis. */
 object ThemePrefs {
     const val MODE_SYSTEM = 0
     const val MODE_LIGHT = 1
     const val MODE_DARK = 2
+    const val STYLE_STANDARD = 0
+    const val STYLE_GLASS = 1
 
     var mode by mutableStateOf(MODE_SYSTEM)
     var accent by mutableStateOf(0)
+    var style by mutableStateOf(STYLE_STANDARD)
     var dynamicColor by mutableStateOf(false)
     private var loaded = false
 
@@ -166,6 +201,7 @@ object ThemePrefs {
         val p = ctx.getSharedPreferences("mora_theme", Context.MODE_PRIVATE)
         mode = p.getInt("mode", MODE_SYSTEM)
         accent = p.getInt("accent", 0)
+        style = p.getInt("style", STYLE_STANDARD)
         dynamicColor = p.getBoolean("dynamic", false)
     }
 
@@ -173,6 +209,7 @@ object ThemePrefs {
         ctx.getSharedPreferences("mora_theme", Context.MODE_PRIVATE).edit()
             .putInt("mode", mode)
             .putInt("accent", accent)
+            .putInt("style", style)
             .putBoolean("dynamic", dynamicColor)
             .apply()
     }

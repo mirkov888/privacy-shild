@@ -362,7 +362,14 @@ fun LinuxScreen() {
     var vncOn by remember { mutableStateOf(false) }
     var desktop by remember { mutableStateOf(DESKTOPS[0]) }
     var desktopInstalled by remember { mutableStateOf(false) }
-    var vncPassword by remember { mutableStateOf((1..8).map { "abcdefghjkmnpqrstuvwxyz23456789".random() }.joinToString("")) }
+    var vncPassword by remember {
+        mutableStateOf(
+            context.getSharedPreferences("mora_linux", Context.MODE_PRIVATE).getString("vnc_password", null)
+                ?: (1..8).map { "abcdefghjkmnpqrstuvwxyz23456789".random() }.joinToString("").also { generated ->
+                    context.getSharedPreferences("mora_linux", Context.MODE_PRIVATE).edit().putString("vnc_password", generated).apply()
+                }
+        )
+    }
     val vncLog = remember { mutableStateListOf<String>() }
     var deviceIp by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf<String?>(null) } // delete:<id>
@@ -667,7 +674,7 @@ fun LinuxScreen() {
         }
     }
 
-    fun vncPasswordClean(): String = vncPassword.filter { it.isLetterOrDigit() }.take(8).ifBlank { "morashield" }
+    fun vncPasswordClean(): String = vncPassword.filter { it.isLetterOrDigit() }.ifBlank { "mora2026" }.take(8)
 
     fun vncSetupInner(pw: String, startCmd: String): String =
         "export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root; " +
@@ -1545,7 +1552,10 @@ fun LinuxScreen() {
                 }
                 OutlinedTextField(
                     value = vncPassword,
-                    onValueChange = { vncPassword = it },
+                    onValueChange = {
+                        vncPassword = it
+                        context.getSharedPreferences("mora_linux", Context.MODE_PRIVATE).edit().putString("vnc_password", it).apply()
+                    },
                     label = { Text("Kata sandi VNC (huruf/angka, maks 8)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
