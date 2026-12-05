@@ -56,6 +56,22 @@ private val DL_MODES = listOf(
     "Audio" to "-x --audio-format best"
 )
 
+private fun dlPmFor(id: String): String = when (id) {
+    "alpine" -> "apk"
+    "arch" -> "pacman"
+    "fedora" -> "dnf"
+    "void" -> "xbps"
+    else -> "apt"
+}
+
+private fun dlInstallCmd(pm: String, pkgs: String): String = when (pm) {
+    "apk" -> "apk add --no-cache $pkgs"
+    "pacman" -> "pacman -Sy --noconfirm $pkgs"
+    "dnf" -> "dnf install -y $pkgs"
+    "xbps" -> "xbps-install -Sy $pkgs"
+    else -> "apt-get update && apt-get install -y $pkgs"
+}
+
 private fun rootLongDl(script: String, timeoutSec: Long = 900): Pair<Int, String> {
     return try {
         val p = ProcessBuilder("su", "-c", script).redirectErrorStream(true).start()
@@ -128,15 +144,18 @@ fun DownloadScreen() {
                 busy = false
                 return@thread
             }
-            val (_, out) = rootLongDl(
-                chrootWrap(
-                    "export DEBIAN_FRONTEND=noninteractive; " +
-                        "command -v curl >/dev/null 2>&1 || apt-get install -y curl; " +
-                        "curl -fsSL $YTDLP_URL -o /usr/local/bin/yt-dlp && chmod +x /usr/local/bin/yt-dlp; " +
-                        "command -v ffmpeg >/dev/null 2>&1 || apt-get install -y ffmpeg; " +
-                        "yt-dlp --version && echo SETUP_OK"
-                )
-            )
+            val pm = dlPmFor(selId)
+            val installInner = if (pm == "apk") {
+                // Biner yt-dlp resmi butuh glibc — di Alpine pakai paket apk (repo community).
+                "grep -q community /etc/apk/repositories 2>/dev/null || echo \"https://dl-cdn.alpinelinux.org/alpine/v\$(cut -d. -f1,2 /etc/alpine-release)/community\" >> /etc/apk/repositories; " +
+                    "apk add --no-cache yt-dlp ffmpeg; yt-dlp --version && echo SETUP_OK"
+            } else {
+                "command -v curl >/dev/null 2>&1 || ${dlInstallCmd(pm, "curl")}; " +
+                    "curl -fsSL $YTDLP_URL -o /usr/local/bin/yt-dlp && chmod +x /usr/local/bin/yt-dlp; " +
+                    "command -v ffmpeg >/dev/null 2>&1 || ${dlInstallCmd(pm, "ffmpeg")}; " +
+                    "yt-dlp --version && echo SETUP_OK"
+            }
+            val (_, out) = rootLongDl(chrootWrap("export DEBIAN_FRONTEND=noninteractive; $installInner"))
             status = if (out.contains("SETUP_OK")) "yt-dlp siap dipakai." else "Pemasangan gagal: ${out.lines().lastOrNull { it.isNotBlank() } ?: ""}"
             busy = false
             checkReady()

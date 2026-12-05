@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -58,6 +59,7 @@ private class PtySession(val fd: Int, val pid: Int) {
     val input: FileInputStream = FileInputStream(pfd.fileDescriptor)
     val output: FileOutputStream = FileOutputStream(pfd.fileDescriptor)
     @Volatile var alive = true
+    @Volatile var stoppedByUser = false
 
     fun write(bytes: ByteArray) {
         try {
@@ -70,6 +72,7 @@ private class PtySession(val fd: Int, val pid: Int) {
     fun writeText(text: String) = write(text.toByteArray(Charsets.UTF_8))
 
     fun close() {
+        stoppedByUser = true
         alive = false
         try {
             PtyNative.killPid(pid, 9)
@@ -84,12 +87,12 @@ private class PtySession(val fd: Int, val pid: Int) {
 
 @Composable
 fun PtyTerminalView(selId: String) {
-    val emulator = remember { TerminalEmulator(80, 24) }
-    var session by remember { mutableStateOf<PtySession?>(null) }
+    val emulator = remember(selId) { TerminalEmulator(80, 24) }
+    var session by remember(selId) { mutableStateOf<PtySession?>(null) }
     var tick by remember { mutableStateOf(0) }
-    var status by remember { mutableStateOf("PTY belum dimulai.") }
+    var status by remember(selId) { mutableStateOf("PTY belum dimulai.") }
     var ctrlMode by remember { mutableStateOf(false) }
-    var scrollOffset by remember { mutableStateOf(0) }
+    var scrollOffset by remember(selId) { mutableStateOf(0) }
     var inputText by remember { mutableStateOf(" ") }
     val focusRequester = remember { FocusRequester() }
     val density = LocalDensity.current
@@ -136,6 +139,9 @@ fun PtyTerminalView(selId: String) {
 
     fun startSession(cols: Int, rows: Int) {
         if (session != null) return
+        emulator.clear()
+        scrollOffset = 0
+        tick++
         status = "Memulai PTY di $selId…"
         thread {
             if (!ensureMountedTerm(selId)) {
@@ -175,7 +181,11 @@ fun PtyTerminalView(selId: String) {
                 }
                 if (session === s) {
                     session = null
-                    status = "Proses selesai (kode $code). Ketuk Mulai untuk sesi baru."
+                    status = if (s.stoppedByUser) {
+                        "Sesi PTY dihentikan."
+                    } else {
+                        "Proses selesai (kode $code). Ketuk Mulai untuk sesi baru."
+                    }
                 }
             }
         }
@@ -208,9 +218,6 @@ fun PtyTerminalView(selId: String) {
                 session?.let { PtyNative.resize(it.fd, rows, cols) }
             }
 
-            // Pemicu gambar ulang saat data masuk
-            @Suppress("UNUSED_EXPRESSION") tick
-
             Canvas(
                 Modifier.fillMaxSize()
                     .pointerInput(Unit) {
@@ -227,6 +234,8 @@ fun PtyTerminalView(selId: String) {
                         }
                     }
             ) {
+                // Baca tick di fase gambar agar Canvas selalu digambar ulang saat data masuk
+                @Suppress("UNUSED_EXPRESSION") tick
                 synchronized(emulator.lock) {
                     val totalLines = emulator.scrollback.size + emulator.rows
                     val endLine = totalLines - scrollOffset
@@ -292,7 +301,7 @@ fun PtyTerminalView(selId: String) {
                 }
             }
 
-            // Lapisan masukan keyboard (tak terlihat)
+            // Lapisan masukan keyboard (tak terlihat, kecil agar tidak menutupi terminal)
             BasicTextField(
                 value = inputText,
                 onValueChange = { new ->
@@ -304,7 +313,7 @@ fun PtyTerminalView(selId: String) {
                     }
                     inputText = " "
                 },
-                modifier = Modifier.fillMaxSize().focusRequester(focusRequester),
+                modifier = Modifier.size(1.dp).focusRequester(focusRequester),
                 textStyle = androidx.compose.ui.text.TextStyle(color = Color.Transparent),
                 cursorBrush = androidx.compose.ui.graphics.SolidColor(Color.Transparent),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.None),

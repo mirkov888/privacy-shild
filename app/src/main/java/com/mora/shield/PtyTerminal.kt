@@ -112,6 +112,11 @@ class TerminalEmulator(var cols: Int, var rows: Int) {
 
     fun cellAt(x: Int, y: Int): TermCell = grid[y][x]
 
+    /** Bersihkan layar + scrollback (sesi baru). */
+    fun clear() {
+        synchronized(lock) { reset() }
+    }
+
     fun resize(newCols: Int, newRows: Int) {
         synchronized(lock) {
             if (newCols == cols && newRows == rows) return

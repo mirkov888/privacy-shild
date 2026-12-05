@@ -65,6 +65,27 @@ private data class ManagedProc(
     val port: Int
 )
 
+private fun sbPmFor(id: String): String = when (id) {
+    "alpine" -> "apk"
+    "arch" -> "pacman"
+    "fedora" -> "dnf"
+    "void" -> "xbps"
+    else -> "apt"
+}
+
+private fun sbInstallCmd(pm: String, pkgs: String): String = when (pm) {
+    "apk" -> "apk add --no-cache $pkgs"
+    "pacman" -> "pacman -Sy --noconfirm $pkgs"
+    "dnf" -> "dnf install -y $pkgs"
+    "xbps" -> "xbps-install -Sy $pkgs"
+    else -> "apt-get update && apt-get install -y $pkgs"
+}
+
+private fun sbEnsureCommunityRepo(pm: String): String =
+    if (pm == "apk") {
+        "grep -q community /etc/apk/repositories 2>/dev/null || echo \"https://dl-cdn.alpinelinux.org/alpine/v\$(cut -d. -f1,2 /etc/alpine-release)/community\" >> /etc/apk/repositories; "
+    } else ""
+
 private fun rootLongSb(script: String, timeoutSec: Long = 600): Pair<Int, String> {
     return try {
         val p = ProcessBuilder("su", "-c", script).redirectErrorStream(true).start()
@@ -248,7 +269,20 @@ fun ServerBotScreen() {
                 return@thread
             }
             val out = Root.sh(chrootWrap(startInner(p))).out
-            status = if (out.contains("STARTED_${p.name}")) "${p.name} berjalan." else "Gagal menjalankan ${p.name}: ${out.take(200)}"
+            if (out.contains("STARTED_${p.name}")) {
+                Thread.sleep(2000)
+                val alive = Root.sh(
+                    chrootWrap("if [ -f /root/.mora-procs/${p.name}.pid ] && kill -0 \$(cat /root/.mora-procs/${p.name}.pid) 2>/dev/null; then echo ALIVE; fi")
+                ).out.contains("ALIVE")
+                status = if (alive) {
+                    "${p.name} berjalan."
+                } else {
+                    val tail = Root.sh(chrootWrap("tail -3 /root/.mora-procs/${p.name}.log 2>&1")).out.trim()
+                    "${p.name} langsung mati — ${tail.lines().lastOrNull { it.isNotBlank() } ?: "cek Log untuk detailnya."}"
+                }
+            } else {
+                status = "Gagal menjalankan ${p.name}: ${out.take(200)}"
+            }
             busy = false
             refreshStatus()
             if (p.name.startsWith("tunnel")) {
@@ -293,7 +327,7 @@ fun ServerBotScreen() {
         status = "${p.name} ditambahkan."
     }
 
-    fun installAndAdd(p: ManagedProc, installCmd: String?) {
+    fun installAndAdd(p: ManagedProc, installCmd: String?, verifyBin: String) {
         if (installCmd == null) {
             addProc(p)
             return
@@ -307,13 +341,15 @@ fun ServerBotScreen() {
                 busy = false
                 return@thread
             }
-            val (_, out) = rootLongSb(chrootWrap("export DEBIAN_FRONTEND=noninteractive; $installCmd; echo INSTALL_DONE"))
+            val (_, out) = rootLongSb(
+                chrootWrap("export DEBIAN_FRONTEND=noninteractive; $installCmd; command -v $verifyBin >/dev/null 2>&1 && echo INSTALL_OK || echo INSTALL_FAIL")
+            )
             busy = false
-            if (out.contains("INSTALL_DONE")) {
+            if (out.contains("INSTALL_OK")) {
                 addProc(p)
                 status = "${p.name} terpasang & ditambahkan. Ketuk Jalankan."
             } else {
-                status = "Pemasangan ${p.name} gagal: ${out.lines().lastOrNull { it.isNotBlank() } ?: ""}"
+                status = "Pemasangan ${p.name} gagal — biner $verifyBin tidak ditemukan setelah instalasi. Cek koneksi/paket distro."
             }
         }
     }
@@ -336,11 +372,11 @@ fun ServerBotScreen() {
             }
             val (_, out) = rootLongSb(
                 chrootWrap(
-                    "export DEBIAN_FRONTEND=noninteractive; command -v python3 >/dev/null 2>&1 || apt-get install -y python3; echo PY_OK"
+                    "export DEBIAN_FRONTEND=noninteractive; command -v python3 >/dev/null 2>&1 || ${sbInstallCmd(sbPmFor(selId), if (sbPmFor(selId) == "pacman") "python" else "python3")}; command -v python3 >/dev/null 2>&1 && echo PY_OK || echo PY_FAIL"
                 )
             )
             if (!out.contains("PY_OK")) {
-                status = "Python gagal dipasang: ${out.lines().lastOrNull { it.isNotBlank() } ?: ""}"
+                status = "Python gagal dipasang di $selId — cek koneksi/paket distro."
                 busy = false
                 return@thread
             }
@@ -449,7 +485,8 @@ fun ServerBotScreen() {
                     onClick = {
                         installAndAdd(
                             ManagedProc("filebrowser", "filebrowser -a 0.0.0.0 -p 8080 -r /sdcard -d /root/.filebrowser.db", "/root", "", false, 8080),
-                            "command -v curl >/dev/null 2>&1 || apt-get install -y curl; cd /tmp && curl -fsSL $FILEBROWSER_URL -o fb.tar.gz && tar -xzf fb.tar.gz -C /usr/local/bin filebrowser && chmod +x /usr/local/bin/filebrowser"
+                            "command -v curl >/dev/null 2>&1 || ${sbInstallCmd(sbPmFor(selId), "curl")}; cd /tmp && curl -fsSL $FILEBROWSER_URL -o fb.tar.gz && tar -xzf fb.tar.gz -C /usr/local/bin filebrowser && chmod +x /usr/local/bin/filebrowser",
+                            "filebrowser"
                         )
                     },
                     enabled = !busy && selId.isNotBlank()
@@ -458,7 +495,8 @@ fun ServerBotScreen() {
                     onClick = {
                         installAndAdd(
                             ManagedProc("syncthing", "syncthing serve --no-browser --gui-address=0.0.0.0:8384", "/root", "", false, 8384),
-                            "apt-get install -y syncthing"
+                            "${sbEnsureCommunityRepo(sbPmFor(selId))}${sbInstallCmd(sbPmFor(selId), "syncthing")}",
+                            "syncthing"
                         )
                     },
                     enabled = !busy && selId.isNotBlank()
@@ -467,7 +505,8 @@ fun ServerBotScreen() {
                     onClick = {
                         installAndAdd(
                             ManagedProc("http-server", "python3 -m http.server 8000 --directory /sdcard", "/root", "", false, 8000),
-                            "command -v python3 >/dev/null 2>&1 || apt-get install -y python3"
+                            "command -v python3 >/dev/null 2>&1 || ${sbInstallCmd(sbPmFor(selId), if (sbPmFor(selId) == "pacman") "python" else "python3")}",
+                            "python3"
                         )
                     },
                     enabled = !busy && selId.isNotBlank()
@@ -521,7 +560,8 @@ fun ServerBotScreen() {
                     val port = tunnelPort.toIntOrNull() ?: 8080
                     installAndAdd(
                         ManagedProc("tunnel-$port", "cloudflared tunnel --url http://localhost:$port", "/root", "", false, 0),
-                        "command -v curl >/dev/null 2>&1 || apt-get install -y curl; curl -fsSL $CLOUDFLARED_URL -o /usr/local/bin/cloudflared && chmod +x /usr/local/bin/cloudflared"
+                        "command -v curl >/dev/null 2>&1 || ${sbInstallCmd(sbPmFor(selId), "curl")}; curl -fsSL $CLOUDFLARED_URL -o /usr/local/bin/cloudflared && chmod +x /usr/local/bin/cloudflared",
+                        "cloudflared"
                     )
                 }) { Text("Pasang & tambahkan") }
             },
