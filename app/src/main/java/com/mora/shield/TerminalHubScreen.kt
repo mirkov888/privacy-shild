@@ -75,7 +75,7 @@ fun ensureMountedTerm(id: String): Boolean {
 
 @Composable
 fun TerminalHubScreen() {
-    var mode by remember { mutableStateOf(0) } // 0 = Linux, 1 = Android
+    var mode by remember { mutableStateOf(0) } // 0 = Linux, 1 = Android, 2 = PTY (TUI)
 
     Column(
         Modifier.fillMaxSize().padding(16.dp),
@@ -83,12 +83,50 @@ fun TerminalHubScreen() {
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(mode == 0, { mode = 0 }, { Text("Linux (Z2Term)") })
+            FilterChip(mode == 2, { mode = 2 }, { Text("PTY (TUI)") })
             FilterChip(mode == 1, { mode = 1 }, { Text("Terminal Android") })
         }
-        if (mode == 0) {
-            LinuxTerminal()
+        when (mode) {
+            0 -> LinuxTerminal()
+            2 -> PtyMode()
+            else -> Box(Modifier.weight(1f)) { TerminalScreen() }
+        }
+    }
+}
+
+@Composable
+private fun PtyMode() {
+    var distros by remember { mutableStateOf<List<String>>(emptyList()) }
+    var selId by remember { mutableStateOf("") }
+
+    LaunchedEffect(Unit) {
+        thread {
+            val res = Root.sh("ls $TERM_BASE 2>/dev/null")
+            val list = res.out.lines().map { it.trim() }.filter { it.isNotBlank() }
+            distros = list
+            if (selId.isBlank() && list.isNotEmpty()) selId = list.first()
+        }
+    }
+
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (distros.isEmpty()) {
+            Text(
+                "Belum ada distro terpasang — pasang dulu lewat menu Linux (chroot).",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         } else {
-            Box(Modifier.weight(1f)) { TerminalScreen() }
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                distros.forEach { d ->
+                    FilterChip(selId == d, { selId = d }, { Text(d) })
+                }
+            }
+            if (selId.isNotBlank()) {
+                Box(Modifier.weight(1f)) { PtyTerminalView(selId) }
+            }
         }
     }
 }

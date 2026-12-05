@@ -26,6 +26,13 @@ android {
         compose = true
     }
 
+    // PTY asli (tab Terminal mode TUI): kode native C++ via CMake/NDK.
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+        }
+    }
+
     // Compile the shared Connector API v1 source in the host app.
     sourceSets["main"].java.srcDir("../sdk/src/main/java")
 
