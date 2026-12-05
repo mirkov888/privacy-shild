@@ -88,7 +88,15 @@ private val AGENT_CLIS = listOf(
         "curl -fsSL https://chatgpt.com/codex/install.sh | sh",
         "codex login --device-auth",
         "OPENAI_API_KEY"
-    ) { task -> "codex exec --skip-git-repo-check --sandbox workspace-write " + Root.quote(task) }
+    ) { task -> "codex exec --skip-git-repo-check --sandbox workspace-write " + Root.quote(task) },
+    AgentCliDef(
+        "hermes", "Hermes",
+        "Agent open-source Nous Research (belajar dari pengalaman, banyak penyedia model). Pemasang menyiapkan Python+Node. Butuh model konteks ≥64K.",
+        "hermes",
+        "curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash",
+        "hermes setup",
+        "OPENROUTER_API_KEY"
+    ) { task -> "hermes chat -q " + Root.quote(task) }
 )
 
 private val URL_REGEX = Regex("https://\\S+")
@@ -168,6 +176,7 @@ fun AgentCliCard(selId: String, runShell: (String, String) -> Unit, shellBusy: B
         }
     }
 
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
     MoraCard {
         Text("Agent AI CLI — $selId", fontWeight = FontWeight.Bold)
         Text(
@@ -272,5 +281,77 @@ fun AgentCliCard(selId: String, runShell: (String, String) -> Unit, shellBusy: B
                 }
             }
         }
+    }
+    RouterCard(selId, runShell, shellBusy)
+    }
+}
+
+// =====================================================
+// Kartu 9Router: router model lokal (satu endpoint
+// OpenAI-compatible http://localhost:20128/v1 untuk
+// semua agent; dashboard untuk mengatur penyedia).
+// =====================================================
+
+@Composable
+private fun RouterCard(selId: String, runShell: (String, String) -> Unit, shellBusy: Boolean) {
+    val context = LocalContext.current
+    var statusLine by remember { mutableStateOf("") }
+    var checking by remember { mutableStateOf(false) }
+
+    fun checkStatus() {
+        if (checking) return
+        checking = true
+        statusLine = "Memeriksa…"
+        thread {
+            val installed = if (ensureMountedTerm(selId)) {
+                val r = "$AGENTCLI_BASE/$selId"
+                Root.sh("chroot $r /bin/sh -c " + Root.quote(PATH_PREFIX + "command -v 9router >/dev/null 2>&1 && echo ADA || echo TIDAK")).out.contains("ADA")
+            } else false
+            var running = false
+            try {
+                val conn = java.net.URL("http://127.0.0.1:20128/api/health").openConnection() as java.net.HttpURLConnection
+                conn.connectTimeout = 2500
+                conn.readTimeout = 2500
+                running = conn.responseCode in 200..499
+                conn.disconnect()
+            } catch (_: Exception) {
+            }
+            statusLine = when {
+                running -> "Server berjalan di port 20128."
+                installed -> "Terpasang, server belum jalan."
+                else -> "Belum terpasang di $selId (butuh Node.js)."
+            }
+            checking = false
+        }
+    }
+
+    LaunchedEffect(selId) { checkStatus() }
+
+    MoraCard {
+        Text("9Router — router model lokal", fontWeight = FontWeight.Bold)
+        Text(
+            "Satu endpoint OpenAI-compatible (http://localhost:20128/v1) untuk semua agent di atas — atur penyedia & model dari dashboard-nya (termasuk penyedia gratis menurut proyeknya). Endpoint yang sama juga bisa dipakai di Asisten AI sebagai penyedia OpenAI-compatible.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(statusLine, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+            OutlinedButton(onClick = { checkStatus() }, enabled = !checking) { Text("Periksa") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { runShell(selId, PATH_PREFIX + "npm install -g @alexmai/9router") }, enabled = !shellBusy) { Text("Pasang") }
+            OutlinedButton(onClick = { runShell(selId, PATH_PREFIX + "nohup 9router --no-browser > /root/9router.log 2>&1 & sleep 2; echo 9Router dimulai") }, enabled = !shellBusy) { Text("Jalankan server") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { runShell(selId, "pkill -f 9router; echo 9Router dihentikan") }, enabled = !shellBusy) { Text("Hentikan") }
+            OutlinedButton(onClick = {
+                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("http://127.0.0.1:20128"))) }
+            }) { Text("Buka dashboard") }
+        }
+        OutlinedButton(
+            onClick = { runShell(selId, PATH_PREFIX + "9router connect http://localhost:20128 --tools claude,codex,opencode") },
+            enabled = !shellBusy,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Hubungkan Claude/Codex/OpenCode ke 9Router") }
     }
 }
