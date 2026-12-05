@@ -8,6 +8,8 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
         GuestModeScheduler.reschedule(context)
+        Automation.fire(context, "boot")
+        Automation.rescheduleAlarms(context)
         val prefs = context.getSharedPreferences("mora", Context.MODE_PRIVATE)
         if (prefs.getBoolean("service", true)) {
             try {

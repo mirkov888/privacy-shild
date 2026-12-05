@@ -4,6 +4,10 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.os.PowerManager
 import androidx.core.content.ContextCompat
 import android.os.IBinder
@@ -14,6 +18,17 @@ class EventService : Service() {
     private var proc: Process? = null
     private val lastShown = HashMap<String, Long>()
     private var screenReceiverRegistered = false
+    private var powerReceiverRegistered = false
+    @Volatile private var wifiConnected = false
+    private var wifiCallback: ConnectivityManager.NetworkCallback? = null
+    private val powerReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            when (intent.action) {
+                Intent.ACTION_POWER_CONNECTED -> Automation.fire(context, "charge:start")
+                Intent.ACTION_POWER_DISCONNECTED -> Automation.fire(context, "charge:stop")
+            }
+        }
+    }
     private val screenReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
@@ -30,7 +45,51 @@ class EventService : Service() {
         startForeground(1, Notif.foreground(this))
         if (!running) { startReader(); startStats() }
         registerScreenReceiver()
+        MoraBridge.start(this)
+        registerPowerReceiver()
+        registerWifiCallback()
         return START_STICKY
+    }
+
+    private fun registerPowerReceiver() {
+        if (powerReceiverRegistered) return
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_POWER_CONNECTED)
+            addAction(Intent.ACTION_POWER_DISCONNECTED)
+        }
+        try {
+            ContextCompat.registerReceiver(this, powerReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+            powerReceiverRegistered = true
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun registerWifiCallback() {
+        if (wifiCallback != null) return
+        try {
+            val cm = getSystemService(ConnectivityManager::class.java)
+            val cb = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    if (!wifiConnected) {
+                        wifiConnected = true
+                        Automation.fire(this@EventService, "wifi:connect")
+                    }
+                }
+
+                override fun onLost(network: Network) {
+                    if (wifiConnected) {
+                        wifiConnected = false
+                        Automation.fire(this@EventService, "wifi:disconnect")
+                    }
+                }
+            }
+            val req = NetworkRequest.Builder()
+                .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                .build()
+            cm.registerNetworkCallback(req, cb)
+            wifiCallback = cb
+        } catch (_: Exception) {
+        }
     }
 
     private fun registerScreenReceiver() {
@@ -140,9 +199,18 @@ class EventService : Service() {
     override fun onDestroy() {
         running = false
         proc?.destroy()
+        MoraBridge.stop()
         if (screenReceiverRegistered) {
             runCatching { unregisterReceiver(screenReceiver) }
             screenReceiverRegistered = false
+        }
+        if (powerReceiverRegistered) {
+            runCatching { unregisterReceiver(powerReceiver) }
+            powerReceiverRegistered = false
+        }
+        wifiCallback?.let { cb ->
+            runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(cb) }
+            wifiCallback = null
         }
         super.onDestroy()
     }

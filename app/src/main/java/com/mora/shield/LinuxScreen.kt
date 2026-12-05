@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.io.File
 import java.io.FileInputStream
@@ -301,6 +302,12 @@ fun LinuxScreen() {
     var monitorText by remember { mutableStateOf("") }
     var monitorPorts by remember { mutableStateOf<List<Int>>(emptyList()) }
     var busyMonitor by remember { mutableStateOf(false) }
+    var autoRules by remember { mutableStateOf(Automation.load(context)) }
+    var ruleName by remember { mutableStateOf("") }
+    var ruleTrigger by remember { mutableStateOf("charge:start") }
+    var ruleParam by remember { mutableStateOf("") }
+    var ruleCommand by remember { mutableStateOf("") }
+    var autoLog by remember { mutableStateOf("") }
 
     fun refresh() {
         if (busy) return
@@ -428,6 +435,53 @@ fun LinuxScreen() {
             monitorPorts = Regex(":(\\d+)\\s").findAll(portSection)
                 .mapNotNull { it.groupValues[1].toIntOrNull() }.distinct().sorted().toList()
             busyMonitor = false
+        }
+    }
+
+    fun installBridgeScripts(id: String) {
+        if (busy) return
+        busy = true
+        status = "Memasang perintah mora-* ke $id…"
+        thread {
+            try {
+                val dir = File(context.cacheDir, "mora-bridge-scripts")
+                dir.mkdirs()
+                fun template(name: String): String = """
+                    #!/bin/sh
+                    # mora-$name — jembatan ke Android lewat Mora Shield
+                    D=/sdcard/MoraBridge
+                    mkdir -p "${'$'}D/req" "${'$'}D/res"
+                    ID="${'$'}(date +%s)-${'$'}${'$'}"
+                    printf '%s %s' "$name" "${'$'}*" > "${'$'}D/req/${'$'}ID.tmp"
+                    mv "${'$'}D/req/${'$'}ID.tmp" "${'$'}D/req/${'$'}ID"
+                    i=0
+                    while [ ! -f "${'$'}D/res/${'$'}ID" ] && [ ${'$'}i -lt 50 ]; do sleep 0.1; i=${'$'}((i+1)); done
+                    if [ -f "${'$'}D/res/${'$'}ID" ]; then cat "${'$'}D/res/${'$'}ID"; echo; rm -f "${'$'}D/res/${'$'}ID"; else echo "mora-bridge: tidak ada balasan (Mora Shield berjalan?)"; exit 1; fi
+                """.trimIndent()
+                listOf("notify", "torch", "battery", "clip", "say").forEach { name ->
+                    File(dir, "mora-$name").writeText(template(name) + "\n")
+                }
+                File(dir, "mora-help").writeText(
+                    "#!/bin/sh\n" +
+                        "echo 'Perintah mora-* (jembatan ke Android):'\n" +
+                        "echo '  mora-notify \"teks\"     kirim notifikasi'\n" +
+                        "echo '  mora-torch on|off      senter'\n" +
+                        "echo '  mora-battery           status baterai'\n" +
+                        "echo '  mora-clip set \"teks\"   isi clipboard'\n" +
+                        "echo '  mora-clip get          baca clipboard'\n" +
+                        "echo '  mora-say \"teks\"        ucapkan teks (TTS)'\n"
+                )
+                val bin = "$LINUX_BASE/$id/usr/local/bin"
+                val res = Root.sh("mkdir -p $bin && cp " + Root.quote(dir.absolutePath) + "/mora-* $bin/ && chmod 755 $bin/mora-* && echo OK")
+                status = if (res.ok && res.out.contains("OK")) {
+                    "Perintah mora-* terpasang di $id. Coba di Shell Linux: mora-battery"
+                } else {
+                    "Pasang perintah gagal: ${res.out.take(200)}"
+                }
+            } catch (e: Exception) {
+                status = "Pasang perintah gagal: ${e.message}"
+            }
+            busy = false
         }
     }
 
@@ -908,6 +962,130 @@ fun LinuxScreen() {
                     SelectionContainer {
                         Column(Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState())) {
                             monitorText.lines().forEach { line ->
+                                Text(line, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ---------- Perintah mora-* ----------
+            MoraCard {
+                Text("Perintah mora-* — $selId", fontWeight = FontWeight.Bold)
+                Text(
+                    "Perintah shell di dalam distro yang mengendalikan Android lewat Mora Shield (jembatan berkas /sdcard/MoraBridge). Pasang sekali, lalu pakai dari Shell Linux atau skrip otomatisasi.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    "mora-notify \"teks\" · mora-torch on|off · mora-battery · mora-clip set \"teks\" / get · mora-say \"teks\" · mora-help",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = FontFamily.Monospace
+                )
+                Button(onClick = { installBridgeScripts(selId) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                    Text("Pasang perintah mora-*")
+                }
+            }
+
+            // ---------- Otomatisasi ----------
+            MoraCard {
+                Text("Otomatisasi", fontWeight = FontWeight.Bold)
+                Text(
+                    "Jalankan perintah shell di distro terpilih saat kejadian perangkat terjadi. Aturan jam memakai alarm (bisa terlambat saat Doze). Pemicu notifikasi butuh akses notifikasi Mora Shield aktif.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (autoRules.isEmpty()) {
+                    Text(
+                        "Belum ada aturan.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                autoRules.forEach { rule ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(rule.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "${Automation.triggerLabel(rule.trigger)}${if (rule.param.isNotBlank()) " (${rule.param})" else ""} · ${rule.distro}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                rule.command,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = FontFamily.Monospace,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Switch(rule.enabled, { on ->
+                            autoRules = autoRules.map { if (it.id == rule.id) it.copy(enabled = on) else it }
+                            Automation.save(context, autoRules)
+                            Automation.rescheduleAlarms(context)
+                        })
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = {
+                            Automation.runRule(rule)
+                            status = "Aturan \"${rule.name}\" dijalankan."
+                        }) { Text("Jalankan sekarang") }
+                        TextButton(onClick = {
+                            autoRules = autoRules.filter { it.id != rule.id }
+                            Automation.save(context, autoRules)
+                            Automation.rescheduleAlarms(context)
+                        }) { Text("Hapus") }
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Text("Tambah aturan (distro: $selId)", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                OutlinedTextField(ruleName, { ruleName = it }, label = { Text("Nama aturan") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Automation.TRIGGERS.forEach { (id, label) ->
+                        FilterChip(ruleTrigger == id, { ruleTrigger = id }, { Text(label) })
+                    }
+                }
+                if (ruleTrigger == "time") {
+                    OutlinedTextField(ruleParam, { ruleParam = it }, label = { Text("Jam (HH:MM)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                } else if (ruleTrigger == "notif") {
+                    OutlinedTextField(ruleParam, { ruleParam = it }, label = { Text("Paket mengandung (opsional, mis. whatsapp)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                }
+                OutlinedTextField(ruleCommand, { ruleCommand = it }, label = { Text("Perintah shell Linux") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Button(
+                    onClick = {
+                        val rule = AutoRule(
+                            id = System.currentTimeMillis().toString(),
+                            name = ruleName.ifBlank { "Aturan" },
+                            trigger = ruleTrigger,
+                            param = if (ruleTrigger == "time" || ruleTrigger == "notif") ruleParam.trim() else "",
+                            distro = selId,
+                            command = ruleCommand.trim(),
+                            enabled = true
+                        )
+                        autoRules = autoRules + rule
+                        Automation.save(context, autoRules)
+                        Automation.rescheduleAlarms(context)
+                        ruleName = ""
+                        ruleParam = ""
+                        ruleCommand = ""
+                        status = "Aturan \"${rule.name}\" ditambahkan."
+                    },
+                    enabled = ruleCommand.isNotBlank() && (ruleTrigger != "time" || ruleParam.matches(Regex("\\d{1,2}:\\d{2}"))),
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Tambah aturan") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { autoLog = Automation.readLog() }) { Text("Muat log otomatisasi") }
+                    if (autoLog.isNotBlank()) {
+                        TextButton(onClick = {
+                            clipboard.setText(AnnotatedString(autoLog))
+                            Store.message = "Log otomatisasi disalin"
+                        }) { Text("Salin log") }
+                    }
+                }
+                if (autoLog.isNotBlank()) {
+                    SelectionContainer {
+                        Column(Modifier.heightIn(max = 200.dp).verticalScroll(rememberScrollState())) {
+                            autoLog.lines().forEach { line ->
                                 Text(line, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
                             }
                         }
