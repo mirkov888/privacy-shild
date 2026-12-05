@@ -76,7 +76,8 @@ fun MoreScreen(onSelect: (Int) -> Unit) {
             MoreEntry("Alat", "Diagnostik, pemantauan layar, Kernel Manager, dan utilitas", Icons.Filled.List, 6)
         ),
         "Audio" to listOf(
-            MoreEntry("Mora Audio", "Kontrol modul Mora Audio Suite: mode dengar, bass, AutoEQ, codec, convolver", Icons.Filled.PlayArrow, 19)
+            MoreEntry("Mora Audio", "Kontrol modul Mora Audio Suite: mode dengar, bass, AutoEQ, codec, convolver", Icons.Filled.PlayArrow, 19),
+            MoreEntry("Pemutar Musik", "Putar musik lokal dari folder Music/Download dengan EQ 5-band + pemutaran latar", Icons.Filled.PlayArrow, 40)
         ),
         "Umum" to listOf(
             MoreEntry("Asisten AI", "Terjemah, penjelasan, dan chat dengan Gemini (kunci API sendiri)", Icons.Filled.Create, 18),

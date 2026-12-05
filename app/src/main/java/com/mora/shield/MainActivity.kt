@@ -260,6 +260,7 @@ fun MoraApp() {
         37 -> "Backup Aplikasi"
         38 -> "Firewall per Aplikasi"
         39 -> "Ad-blocker Hosts"
+        40 -> "Pemutar Musik"
         9 -> "Keamanan & Privasi"
         10 -> "Statistik Jaringan"
         else -> "Lainnya"
@@ -407,6 +408,7 @@ fun MoraApp() {
                         37 -> BackupScreen()
                         38 -> FirewallScreen()
                         39 -> HostsScreen()
+                        40 -> MusicPlayerScreen()
                         9 -> ActivityMonitorScreen(initialSection = "SECURITY")
                         10 -> ActivityMonitorScreen(initialSection = "NETWORK")
                     }
