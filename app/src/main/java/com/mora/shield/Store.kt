@@ -2,6 +2,7 @@ package com.mora.shield
 
 import android.content.Context
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
@@ -55,6 +56,14 @@ object Store {
     var textDialogOpen by mutableStateOf(false)
     var pendingExplain by mutableStateOf<String?>(null)
     var requestedTab by mutableStateOf<Int?>(null)
+
+    /** Log terminal bersama (layar Linux + tab Terminal): proses pasang & keluaran shell. */
+    val terminalLog = mutableStateListOf<String>()
+
+    fun logTerminal(line: String) {
+        terminalLog.add(line)
+        while (terminalLog.size > 600) terminalLog.removeAt(0)
+    }
     var pendingWebUiDir by mutableStateOf<String?>(null)
     var pendingWebUiId by mutableStateOf<String?>(null)
     var pendingWebUiName by mutableStateOf<String?>(null)

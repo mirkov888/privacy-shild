@@ -433,9 +433,11 @@ fun LinuxScreen() {
         if (busy) return
         busy = true
         shellLog.add("$ $cmd")
+        Store.logTerminal("$ $cmd")
         thread {
             if (!ensureMounted(id)) {
                 shellLog.add("Gagal mount chroot.")
+                Store.logTerminal("Gagal mount chroot.")
                 busy = false
                 return@thread
             }
@@ -448,9 +450,13 @@ fun LinuxScreen() {
                     cwd = line.removePrefix("__MORA_PWD__=").trim().ifBlank { cwd }
                 } else if (line.isNotBlank()) {
                     shellLog.add(line)
+                    Store.logTerminal(line)
                 }
             }
-            if (!res.ok && res.out.isBlank()) shellLog.add("(perintah gagal, kode ${res.code})")
+            if (!res.ok && res.out.isBlank()) {
+                shellLog.add("(perintah gagal, kode ${res.code})")
+                Store.logTerminal("(perintah gagal, kode ${res.code})")
+            }
             while (shellLog.size > 300) shellLog.removeAt(0)
             busy = false
         }
@@ -746,16 +752,20 @@ fun LinuxScreen() {
         busy = true
         progress = 0
         status = "Mengunduh ${cat.name}…"
+        Store.logTerminal("$ pasang distro ${cat.name} (${cat.id})")
+        Store.logTerminal("Mengunduh rootfs dari ${cat.url} …")
         thread {
             try {
                 val dir = context.getExternalFilesDir(null) ?: context.filesDir
                 val dl = File(dir, "mora_rootfs_${cat.id}.tar" + if (cat.xz) ".xz" else ".gz")
                 if (!downloadFile(cat.url, dl) { p -> progress = p }) {
                     status = "Unduhan ${cat.name} gagal."
+                    Store.logTerminal("Unduhan ${cat.name} gagal.")
                     busy = false; progress = -1
                     return@thread
                 }
                 status = "Mengekstrak ${cat.name}…"
+                Store.logTerminal("Unduhan selesai (${dl.length() / (1024 * 1024)} MB). Mengekstrak…")
                 progress = -1
                 val tarFile: File
                 if (cat.xz) {
@@ -780,9 +790,11 @@ fun LinuxScreen() {
                 }
                 if (extractAndSetup(cat.id, cat.name, tarFile, cat.xz)) {
                     status = "${cat.name} terpasang. Pilih distro lalu jalankan perintah di Shell Linux."
+                    Store.logTerminal("${cat.name} terpasang di /data/local/mora-linux/${cat.id}.")
                     selected = cat.id
                 } else {
                     status = "Ekstrak ${cat.name} gagal."
+                    Store.logTerminal("Ekstrak ${cat.name} gagal.")
                 }
                 dl.delete(); tarFile.delete()
             } catch (e: Exception) {
@@ -1482,6 +1494,7 @@ fun LinuxScreen() {
         status?.let {
             Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        TextButton(onClick = { Store.requestedTab = 34 }) { Text("Lihat proses di tab Terminal") }
         Spacer(Modifier.height(8.dp))
     }
 

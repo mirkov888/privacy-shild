@@ -58,7 +58,37 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
+
+/** Ikon Terminal (">_") untuk bilah bawah — tidak ada di material-icons-core. */
+val TerminalIcon: ImageVector = ImageVector.Builder(
+    name = "Terminal",
+    defaultWidth = 24.dp,
+    defaultHeight = 24.dp,
+    viewportWidth = 24f,
+    viewportHeight = 24f
+).apply {
+    path(fill = SolidColor(Color.Black)) {
+        moveTo(6.5f, 4.5f)
+        lineTo(15f, 12f)
+        lineTo(6.5f, 19.5f)
+        lineTo(4.8f, 17.8f)
+        lineTo(11.6f, 12f)
+        lineTo(4.8f, 6.2f)
+        close()
+    }
+    path(fill = SolidColor(Color.Black)) {
+        moveTo(13f, 17f)
+        lineTo(20.5f, 17f)
+        lineTo(20.5f, 19.2f)
+        lineTo(13f, 19.2f)
+        close()
+    }
+}.build()
 
 class MainActivity : ComponentActivity() {
 
@@ -164,8 +194,8 @@ fun MoraApp() {
         mutableIntStateOf(0)
     }
 
-    // Sub-layar (indeks >= 4) dibuka dari "Lainnya" (3): Back kembali ke sana, bukan keluar aplikasi.
-    BackHandler(enabled = selectedTab >= 4) { selectedTab = 3 }
+    // Sub-layar (indeks >= 4, selain tab Terminal 34) dibuka dari "Lainnya" (3): Back kembali ke sana, bukan keluar aplikasi.
+    BackHandler(enabled = selectedTab >= 4 && selectedTab != 34) { selectedTab = 3 }
 
     // Navigasi programatik (mis. tombol "Jelaskan AI" dari Terminal).
     LaunchedEffect(Store.requestedTab) {
@@ -191,7 +221,7 @@ fun MoraApp() {
         }
     }
 
-    val navTitles = listOf("Beranda", "Monitor", "Aplikasi", "Lainnya")
+    val navItems = listOf("Beranda" to 0, "Monitor" to 1, "Aplikasi" to 2, "Terminal" to 34, "Lainnya" to 3)
     val pageTitle = when (selectedTab) {
         0 -> "Beranda"
         1 -> "Monitor"
@@ -224,11 +254,12 @@ fun MoraApp() {
         31 -> "Mirror Layar"
         32 -> "Dexopt per Aplikasi"
         33 -> "Mode Pengembang"
+        34 -> "Terminal"
         9 -> "Keamanan & Privasi"
         10 -> "Statistik Jaringan"
         else -> "Lainnya"
     }
-    val icons = listOf(Icons.Filled.Home, Icons.Filled.Notifications, Icons.Filled.List, Icons.Filled.BuildIcon)
+    val icons = listOf(Icons.Filled.Home, Icons.Filled.Notifications, Icons.Filled.List, TerminalIcon, Icons.Filled.BuildIcon)
 
     Scaffold(
 
@@ -278,13 +309,13 @@ fun MoraApp() {
                 tonalElevation = 6.dp
             ) {
 
-                navTitles.forEachIndexed { index, title ->
+                navItems.forEachIndexed { index, (title, route) ->
 
                     NavigationBarItem(
-                        selected = if (index == 3) selectedTab >= 3 else selectedTab == index,
+                        selected = if (route == 3) selectedTab >= 3 && selectedTab != 34 else selectedTab == route,
 
                         onClick = {
-                            selectedTab = index
+                            selectedTab = route
                         },
 
                         icon = {
@@ -365,6 +396,7 @@ fun MoraApp() {
                         31 -> MirrorScreen()
                         32 -> DexoptScreen()
                         33 -> DevModeScreen()
+                        34 -> TerminalHubScreen()
                         9 -> ActivityMonitorScreen(initialSection = "SECURITY")
                         10 -> ActivityMonitorScreen(initialSection = "NETWORK")
                     }
