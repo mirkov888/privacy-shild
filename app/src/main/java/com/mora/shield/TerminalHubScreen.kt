@@ -73,9 +73,24 @@ fun ensureMountedTerm(id: String): Boolean {
     return Root.sh(script).ok
 }
 
+/** Keadaan tab Terminal yang bertahan selama aplikasi hidup. */
+private object TermHolder {
+    val mode = mutableStateOf(0) // 0 = Linux, 1 = Android, 2 = PTY (TUI)
+    val distros = mutableStateOf<List<String>>(emptyList())
+    val selId = mutableStateOf("")
+    val input = mutableStateOf("")
+    val cwd = mutableStateOf("/root")
+    val running = mutableStateOf(false)
+    val proc = mutableStateOf<Process?>(null)
+    val history = mutableStateOf<List<String>>(emptyList())
+    val histIdx = mutableStateOf(0)
+    val ptyDistros = mutableStateOf<List<String>>(emptyList())
+    val ptySelId = mutableStateOf("")
+}
+
 @Composable
 fun TerminalHubScreen() {
-    var mode by remember { mutableStateOf(0) } // 0 = Linux, 1 = Android, 2 = PTY (TUI)
+    var mode by TermHolder.mode // 0 = Linux, 1 = Android, 2 = PTY (TUI)
 
     Column(
         Modifier.fillMaxSize().padding(16.dp),
@@ -96,8 +111,8 @@ fun TerminalHubScreen() {
 
 @Composable
 private fun PtyMode() {
-    var distros by remember { mutableStateOf<List<String>>(emptyList()) }
-    var selId by remember { mutableStateOf("") }
+    var distros by TermHolder.ptyDistros
+    var selId by TermHolder.ptySelId
 
     LaunchedEffect(Unit) {
         thread {
@@ -134,14 +149,14 @@ private fun PtyMode() {
 @Composable
 private fun LinuxTerminal() {
     val clipboard = LocalClipboardManager.current
-    var distros by remember { mutableStateOf<List<String>>(emptyList()) }
-    var selId by remember { mutableStateOf("") }
-    var input by remember { mutableStateOf("") }
-    var cwd by remember { mutableStateOf("/root") }
-    var running by remember { mutableStateOf(false) }
-    var proc by remember { mutableStateOf<Process?>(null) }
-    var history by remember { mutableStateOf<List<String>>(emptyList()) }
-    var histIdx by remember { mutableStateOf(0) }
+    var distros by TermHolder.distros
+    var selId by TermHolder.selId
+    var input by TermHolder.input
+    var cwd by TermHolder.cwd
+    var running by TermHolder.running
+    var proc by TermHolder.proc
+    var history by TermHolder.history
+    var histIdx by TermHolder.histIdx
     val listState = rememberLazyListState()
 
     fun loadDistros() {
@@ -175,7 +190,7 @@ private fun LinuxTerminal() {
                     val r = "$TERM_BASE/$selId"
                     val inner = "export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root TERM=xterm; cd " +
                         Root.quote(cwd) + " 2>/dev/null; " + cmd + "; echo __MORA_PWD__=\\$(pwd)"
-                    val p = ProcessBuilder("su", "-c", "chroot $r /bin/sh -c " + Root.quote(inner))
+                    val p = ProcessBuilder("su", "-c", Root.chrootCmd(r, inner))
                         .redirectErrorStream(true).start()
                     proc = p
                     p.inputStream.bufferedReader().forEachLine { line ->

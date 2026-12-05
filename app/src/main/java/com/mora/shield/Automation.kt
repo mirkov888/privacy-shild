@@ -115,7 +115,7 @@ object Automation {
                 val r = "$BASE/${rule.distro}"
                 Root.sh(ensureMountedScript(r))
                 val inner = "export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root; " + rule.command
-                val p = ProcessBuilder("su", "-c", "chroot $r /bin/sh -c " + Root.quote(inner))
+                val p = ProcessBuilder("su", "-c", Root.chrootCmd(r, inner))
                     .redirectErrorStream(true).start()
                 val reader = Thread {
                     try {

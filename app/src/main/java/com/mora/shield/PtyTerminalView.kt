@@ -85,14 +85,36 @@ private class PtySession(val fd: Int, val pid: Int) {
     }
 }
 
+/**
+ * Sesi PTY per distro yang bertahan selama aplikasi hidup — pindah tab/menu
+ * tidak mematikan shell; sesi hanya berakhir lewat tombol Hentikan, proses
+ * selesai sendiri, atau aplikasi ditutup.
+ */
+private object PtyHolder {
+    class State {
+        val emulator = TerminalEmulator(80, 24)
+        val session = mutableStateOf<PtySession?>(null)
+        val tick = mutableStateOf(0)
+        val status = mutableStateOf("PTY belum dimulai.")
+        val scrollOffset = mutableStateOf(0)
+        val ctrlMode = mutableStateOf(false)
+    }
+
+    private val states = mutableMapOf<String, State>()
+
+    @Synchronized
+    fun stateFor(id: String): State = states.getOrPut(id) { State() }
+}
+
 @Composable
 fun PtyTerminalView(selId: String) {
-    val emulator = remember(selId) { TerminalEmulator(80, 24) }
-    var session by remember(selId) { mutableStateOf<PtySession?>(null) }
-    var tick by remember { mutableStateOf(0) }
-    var status by remember(selId) { mutableStateOf("PTY belum dimulai.") }
-    var ctrlMode by remember { mutableStateOf(false) }
-    var scrollOffset by remember(selId) { mutableStateOf(0) }
+    val st = remember(selId) { PtyHolder.stateFor(selId) }
+    val emulator = st.emulator
+    var session by st.session
+    var tick by st.tick
+    var status by st.status
+    var ctrlMode by st.ctrlMode
+    var scrollOffset by st.scrollOffset
     var inputText by remember { mutableStateOf(" ") }
     val focusRequester = remember { FocusRequester() }
     val density = LocalDensity.current
@@ -189,10 +211,6 @@ fun PtyTerminalView(selId: String) {
                 }
             }
         }
-    }
-
-    DisposableEffect(selId) {
-        onDispose { session?.close() }
     }
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {

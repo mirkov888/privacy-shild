@@ -69,7 +69,7 @@ private fun dlInstallCmd(pm: String, pkgs: String): String = when (pm) {
     "pacman" -> "pacman -Sy --noconfirm $pkgs"
     "dnf" -> "dnf install -y $pkgs"
     "xbps" -> "xbps-install -Sy $pkgs"
-    else -> "apt-get update && apt-get install -y $pkgs"
+    else -> "apt-get -o DPkg::Lock::Timeout=180 update && apt-get -o DPkg::Lock::Timeout=180 install -y $pkgs"
 }
 
 private fun rootLongDl(script: String, timeoutSec: Long = 900): Pair<Int, String> {
@@ -93,24 +93,41 @@ private fun rootLongDl(script: String, timeoutSec: Long = 900): Pair<Int, String
 
 private data class DlFile(val name: String, val sizeKb: Long)
 
+/** Keadaan Pengunduh yang bertahan selama aplikasi hidup. */
+private object DlHolder {
+    val distros = mutableStateOf<List<String>>(emptyList())
+    val selId = mutableStateOf("")
+    val ready = mutableStateOf(false)
+    val busy = mutableStateOf(false)
+    val url = mutableStateOf("")
+    val modeIdx = mutableStateOf(0)
+    val playlist = mutableStateOf(false)
+    val info = mutableStateOf("")
+    val status = mutableStateOf("")
+    val progress = mutableStateOf(-1f)
+    val logLines = mutableStateListOf<String>()
+    val files = mutableStateListOf<DlFile>()
+    val dlProc = mutableStateOf<Process?>(null)
+}
+
 @Composable
 fun DownloadScreen() {
     val clipboard = LocalClipboardManager.current
-    var distros by remember { mutableStateOf<List<String>>(emptyList()) }
-    var selId by remember { mutableStateOf("") }
-    var ready by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
-    var url by remember { mutableStateOf("") }
-    var modeIdx by remember { mutableStateOf(0) }
-    var playlist by remember { mutableStateOf(false) }
-    var info by remember { mutableStateOf("") }
-    var status by remember { mutableStateOf("") }
-    var progress by remember { mutableStateOf(-1f) }
-    val logLines = remember { mutableStateListOf<String>() }
-    val files = remember { mutableStateListOf<DlFile>() }
-    var dlProc by remember { mutableStateOf<Process?>(null) }
+    var distros by DlHolder.distros
+    var selId by DlHolder.selId
+    var ready by DlHolder.ready
+    var busy by DlHolder.busy
+    var url by DlHolder.url
+    var modeIdx by DlHolder.modeIdx
+    var playlist by DlHolder.playlist
+    var info by DlHolder.info
+    var status by DlHolder.status
+    var progress by DlHolder.progress
+    val logLines = DlHolder.logLines
+    val files = DlHolder.files
+    var dlProc by DlHolder.dlProc
 
-    fun chrootWrap(inner: String): String = "chroot $DL_BASE/$selId /bin/sh -c " + Root.quote(inner)
+    fun chrootWrap(inner: String): String = Root.chrootCmd("$DL_BASE/$selId", inner)
 
     fun refreshFiles() {
         thread {

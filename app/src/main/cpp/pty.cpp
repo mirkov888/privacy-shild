@@ -78,6 +78,7 @@ Java_com_mora_shield_PtyNative_create(JNIEnv *env, jobject /*thiz*/, jstring cmd
         setenv("COLORTERM", "truecolor", 1);
         setenv("PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", 1);
         setenv("HOME", "/root", 1);
+        setenv("TMPDIR", "/tmp", 1);
         execl("/system/bin/sh", "sh", "-c", cmdStr, (char *) nullptr);
         _exit(127);
     }

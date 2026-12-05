@@ -95,7 +95,7 @@ fun AgentTab(mode: String, provider: AiProvider, params: GenParams) {
         val inner = "export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root TERM=xterm; cd /root 2>/dev/null; " + cmd
         val sb = StringBuilder()
         try {
-            val p = ProcessBuilder("su", "-c", "chroot $r /bin/sh -c " + Root.quote(inner))
+            val p = ProcessBuilder("su", "-c", Root.chrootCmd(r, inner))
                 .redirectErrorStream(true).start()
             val reader = Thread {
                 try {

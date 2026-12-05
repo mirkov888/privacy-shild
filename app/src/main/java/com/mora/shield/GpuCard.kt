@@ -101,16 +101,25 @@ private fun extractDebData(deb: File, out: File): Boolean {
     }
 }
 
+/** Keadaan kartu GPU yang bertahan selama aplikasi hidup. */
+private object GpuHolder {
+    val installed = mutableStateOf(false)
+    val running = mutableStateOf(false)
+    val turnipInstalled = mutableStateOf(false)
+    val busy = mutableStateOf(false)
+    val status = mutableStateOf("")
+}
+
 @Composable
 fun GpuAccelCard(selId: String, runShell: (String, String) -> Unit, shellBusy: Boolean) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("mora_gpu", Context.MODE_PRIVATE) }
-    var installed by remember { mutableStateOf(false) }
-    var running by remember { mutableStateOf(false) }
-    var turnipInstalled by remember { mutableStateOf(false) }
+    var installed by GpuHolder.installed
+    var running by GpuHolder.running
+    var turnipInstalled by GpuHolder.turnipInstalled
     var gpuDesktop by remember(selId) { mutableStateOf(prefs.getBoolean("desktop_$selId", false)) }
-    var busy by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("") }
+    var busy by GpuHolder.busy
+    var status by GpuHolder.status
 
     fun refresh() {
         thread {

@@ -28,4 +28,16 @@ object Root {
 
     /** Mengutip nilai agar aman disisipkan ke perintah shell (tanda kutip tunggal). */
     fun quote(s: String): String = "'" + s.replace("'", "'\\''") + "'"
+
+    /**
+     * Perintah chroot dengan lingkungan yang benar: PATH distro (bukan PATH
+     * Android), TMPDIR=/tmp (TMPDIR bawaan aplikasi menunjuk folder cache
+     * Android yang tidak ada di chroot — merusak skrip paket seperti
+     * ca-certificates), dan HOME=/root.
+     */
+    fun chrootCmd(root: String, inner: String): String =
+        "chroot $root /bin/sh -c " + quote(
+            "export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin; " +
+                "export TMPDIR=/tmp; export HOME=/root; " + inner
+        )
 }

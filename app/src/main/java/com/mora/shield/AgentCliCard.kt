@@ -127,7 +127,7 @@ private fun ensurePkgs(selId: String, checkBin: String, pkgs: String): String {
         "arch" -> "pacman -Sy --noconfirm $pkgs"
         "fedora" -> "dnf install -y $pkgs"
         "void" -> "xbps-install -Sy $pkgs"
-        else -> "apt-get update && apt-get install -y $pkgs"
+        else -> "apt-get -o DPkg::Lock::Timeout=180 update && apt-get -o DPkg::Lock::Timeout=180 install -y $pkgs"
     }
     return "command -v $checkBin >/dev/null 2>&1 || ($install)"
 }
@@ -142,31 +142,52 @@ private fun StatusDot(installed: Boolean?, modifier: Modifier = Modifier) {
     Box(modifier.size(10.dp).clip(CircleShape).background(color))
 }
 
+/** Keadaan kartu Agent CLI yang bertahan selama aplikasi hidup. */
+private object AgentCliHolder {
+    val agentKey = mutableStateOf("claude")
+    val statuses = mutableStateMapOf<String, String>()
+    val checkingAll = mutableStateOf(false)
+    val checkNote = mutableStateOf("")
+    val keyInput = mutableStateOf("")
+    val keySaved = mutableStateOf(false)
+    val task = mutableStateOf("")
+    val recentTasks = mutableStateListOf<String>()
+    val loginRunning = mutableStateOf(false)
+    val loginProc = mutableStateOf<Process?>(null)
+    val loginUrl = mutableStateOf("")
+    val loginCode = mutableStateOf("")
+    val loginLog = mutableStateListOf<String>()
+    val routerStatusLine = mutableStateOf("")
+    val routerChecking = mutableStateOf(false)
+    val routerServerUp = mutableStateOf<Boolean?>(null)
+    val routerInstalled = mutableStateOf(false)
+}
+
 @Composable
 fun AgentCliCard(selId: String, runShell: (String, String) -> Unit, shellBusy: Boolean) {
     val context = LocalContext.current
-    var agentKey by remember { mutableStateOf("claude") }
+    var agentKey by AgentCliHolder.agentKey
     val agent = AGENT_CLIS.first { it.key == agentKey }
     // status per agent: null = belum diperiksa, "" = belum terpasang, selain itu = teks versi
-    val statuses = remember { mutableStateMapOf<String, String>() }
-    var checkingAll by remember { mutableStateOf(false) }
-    var checkNote by remember { mutableStateOf("") }
-    var keyInput by remember { mutableStateOf("") }
-    var keySaved by remember { mutableStateOf(false) }
-    var task by remember { mutableStateOf("") }
+    val statuses = AgentCliHolder.statuses
+    var checkingAll by AgentCliHolder.checkingAll
+    var checkNote by AgentCliHolder.checkNote
+    var keyInput by AgentCliHolder.keyInput
+    var keySaved by AgentCliHolder.keySaved
+    var task by AgentCliHolder.task
     var workDir by remember {
         mutableStateOf(
             context.getSharedPreferences("mora_agent_tasks", Context.MODE_PRIVATE).getString("workdir", "/root") ?: "/root"
         )
     }
-    val recentTasks = remember { mutableStateListOf<String>() }
+    val recentTasks = AgentCliHolder.recentTasks
 
     // Login runner
-    var loginRunning by remember { mutableStateOf(false) }
-    var loginProc by remember { mutableStateOf<Process?>(null) }
-    var loginUrl by remember { mutableStateOf("") }
-    var loginCode by remember { mutableStateOf("") }
-    val loginLog = remember { mutableStateListOf<String>() }
+    var loginRunning by AgentCliHolder.loginRunning
+    var loginProc by AgentCliHolder.loginProc
+    var loginUrl by AgentCliHolder.loginUrl
+    var loginCode by AgentCliHolder.loginCode
+    val loginLog = AgentCliHolder.loginLog
 
     fun savedKey(): String =
         context.getSharedPreferences("mora_agent_keys", Context.MODE_PRIVATE).getString(agentKey, "") ?: ""
@@ -205,7 +226,7 @@ fun AgentCliCard(selId: String, runShell: (String, String) -> Unit, shellBusy: B
             val bins = AGENT_CLIS.joinToString(" ") { it.bin }
             val script = PATH_PREFIX +
                 "for b in $bins; do if command -v \$b >/dev/null 2>&1; then echo \"\$b|\"\$(\$b --version 2>&1 | head -1); else echo \"\$b|BELUM\"; fi; done"
-            val out = Root.sh("chroot $r /bin/sh -c " + Root.quote(script)).out
+            val out = Root.sh(Root.chrootCmd(r, script)).out
             out.lines().forEach { line ->
                 val parts = line.split("|", limit = 2)
                 if (parts.size == 2) {
@@ -237,7 +258,7 @@ fun AgentCliCard(selId: String, runShell: (String, String) -> Unit, shellBusy: B
                 } else {
                     val r = "$AGENTCLI_BASE/$selId"
                     val inner = PATH_PREFIX + "export HOME=/root TERM=xterm; cd /root 2>/dev/null; " + agent.loginCmd
-                    val p = ProcessBuilder("su", "-c", "chroot $r /bin/sh -c " + Root.quote(inner))
+                    val p = ProcessBuilder("su", "-c", Root.chrootCmd(r, inner))
                         .redirectErrorStream(true).start()
                     loginProc = p
                     p.inputStream.bufferedReader().forEachLine { line ->
@@ -448,10 +469,10 @@ fun AgentCliCard(selId: String, runShell: (String, String) -> Unit, shellBusy: B
 @Composable
 private fun RouterCard(selId: String, runShell: (String, String) -> Unit, shellBusy: Boolean) {
     val context = LocalContext.current
-    var statusLine by remember { mutableStateOf("") }
-    var checking by remember { mutableStateOf(false) }
-    var serverUp by remember { mutableStateOf<Boolean?>(null) }
-    var routerInstalled by remember { mutableStateOf(false) }
+    var statusLine by AgentCliHolder.routerStatusLine
+    var checking by AgentCliHolder.routerChecking
+    var serverUp by AgentCliHolder.routerServerUp
+    var routerInstalled by AgentCliHolder.routerInstalled
 
     fun checkStatus() {
         if (checking) return
@@ -460,7 +481,7 @@ private fun RouterCard(selId: String, runShell: (String, String) -> Unit, shellB
         thread {
             val installed = if (ensureMountedTerm(selId)) {
                 val r = "$AGENTCLI_BASE/$selId"
-                Root.sh("chroot $r /bin/sh -c " + Root.quote(PATH_PREFIX + "command -v 9router >/dev/null 2>&1 && echo ADA || echo TIDAK")).out.contains("ADA")
+                Root.sh(Root.chrootCmd(r, PATH_PREFIX + "command -v 9router >/dev/null 2>&1 && echo ADA || echo TIDAK")).out.contains("ADA")
             } else false
             var running = false
             try {

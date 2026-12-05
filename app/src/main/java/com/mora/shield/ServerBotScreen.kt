@@ -78,7 +78,7 @@ private fun sbInstallCmd(pm: String, pkgs: String): String = when (pm) {
     "pacman" -> "pacman -Sy --noconfirm $pkgs"
     "dnf" -> "dnf install -y $pkgs"
     "xbps" -> "xbps-install -Sy $pkgs"
-    else -> "apt-get update && apt-get install -y $pkgs"
+    else -> "apt-get -o DPkg::Lock::Timeout=180 update && apt-get -o DPkg::Lock::Timeout=180 install -y $pkgs"
 }
 
 private fun sbEnsureCommunityRepo(pm: String): String =
@@ -149,33 +149,51 @@ if __name__ == "__main__":
     main()
 """.trimIndent()
 
+/** Keadaan Server & Bot yang bertahan selama aplikasi hidup. */
+private object SbHolder {
+    val distros = mutableStateOf<List<String>>(emptyList())
+    val selId = mutableStateOf("")
+    val procs = mutableStateListOf<ManagedProc>()
+    val runningNames = mutableStateOf<Set<String>>(emptySet())
+    val busy = mutableStateOf(false)
+    val status = mutableStateOf("")
+    val tunnelUrl = mutableStateOf("")
+    val customName = mutableStateOf("")
+    val customCmd = mutableStateOf("")
+    val customCwd = mutableStateOf("/root")
+    val customEnv = mutableStateOf("")
+    val customPort = mutableStateOf("")
+    val tunnelPort = mutableStateOf("8080")
+    val botName = mutableStateOf("bot-telegram")
+}
+
 @Composable
 fun ServerBotScreen() {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val prefs = remember { context.getSharedPreferences("mora_procs", android.content.Context.MODE_PRIVATE) }
 
-    var distros by remember { mutableStateOf<List<String>>(emptyList()) }
-    var selId by remember { mutableStateOf("") }
-    val procs = remember { mutableStateListOf<ManagedProc>() }
-    var runningNames by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var busy by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("") }
+    var distros by SbHolder.distros
+    var selId by SbHolder.selId
+    val procs = SbHolder.procs
+    var runningNames by SbHolder.runningNames
+    var busy by SbHolder.busy
+    var status by SbHolder.status
     var logTarget by remember { mutableStateOf<ManagedProc?>(null) }
     var logText by remember { mutableStateOf("") }
-    var tunnelUrl by remember { mutableStateOf("") }
+    var tunnelUrl by SbHolder.tunnelUrl
 
     // Dialog tambah kustom / preset
     var showCustom by remember { mutableStateOf(false) }
-    var customName by remember { mutableStateOf("") }
-    var customCmd by remember { mutableStateOf("") }
-    var customCwd by remember { mutableStateOf("/root") }
-    var customEnv by remember { mutableStateOf("") }
-    var customPort by remember { mutableStateOf("") }
+    var customName by SbHolder.customName
+    var customCmd by SbHolder.customCmd
+    var customCwd by SbHolder.customCwd
+    var customEnv by SbHolder.customEnv
+    var customPort by SbHolder.customPort
     var showTunnel by remember { mutableStateOf(false) }
-    var tunnelPort by remember { mutableStateOf("8080") }
+    var tunnelPort by SbHolder.tunnelPort
     var showBot by remember { mutableStateOf(false) }
-    var botName by remember { mutableStateOf("bot-telegram") }
+    var botName by SbHolder.botName
     var botToken by remember { mutableStateOf("") }
 
     fun loadProcs() {
@@ -196,7 +214,7 @@ fun ServerBotScreen() {
         }
     }
 
-    fun chrootWrap(inner: String): String = "chroot $SB_BASE/$selId /bin/sh -c " + Root.quote(inner)
+    fun chrootWrap(inner: String): String = Root.chrootCmd("$SB_BASE/$selId", inner)
 
     fun startInner(p: ManagedProc): String =
         "mkdir -p /root/.mora-procs; cd ${Root.quote(p.cwd)} 2>/dev/null; " +
@@ -238,7 +256,11 @@ fun ServerBotScreen() {
             sb.append("mount -t tmpfs tmpfs \$R/dev/shm 2>/dev/null\n")
             sb.append("mount -o bind /sdcard \$R/sdcard 2>/dev/null\n")
             autos.forEach { p ->
-                sb.append("chroot \$R /bin/sh -c ").append(Root.quote(startInner(p))).append("\n")
+                sb.append("chroot \$R /bin/sh -c ").append(
+                    Root.quote(
+                        "export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin; export TMPDIR=/tmp; export HOME=/root; " + startInner(p)
+                    )
+                ).append("\n")
             }
             val tmp = File(context.cacheDir, "mora-procs-$selId.sh")
             tmp.writeText(sb.toString())

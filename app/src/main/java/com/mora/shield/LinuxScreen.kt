@@ -197,7 +197,7 @@ private fun installCmd(pm: String, pkgs: String): String = when (pm) {
     "pacman" -> "pacman -Sy --noconfirm $pkgs"
     "dnf" -> "dnf install -y $pkgs"
     "xbps" -> "xbps-install -Sy $pkgs"
-    else -> "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y $pkgs"
+    else -> "apt-get -o DPkg::Lock::Timeout=180 update && DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=180 install -y $pkgs"
 }
 
 private data class SoftPreset(
@@ -348,6 +348,47 @@ private fun downloadFile(url: String, dest: File, progress: (Int) -> Unit): Bool
     return false
 }
 
+/**
+ * Keadaan layar Linux yang bertahan selama aplikasi hidup — tidak kereset
+ * saat pindah tab/menu, hanya hilang saat aplikasi ditutup/dimatikan.
+ */
+private object LinuxHolder {
+    val installed = mutableStateOf<List<InstalledDistro>>(emptyList())
+    val busy = mutableStateOf(false)
+    val status = mutableStateOf<String?>(null)
+    val progress = mutableStateOf(-1)
+    val selected = mutableStateOf<String?>(null)
+    val cwd = mutableStateOf("/root")
+    val cmdInput = mutableStateOf("")
+    val shellLog = mutableStateListOf<String>()
+    val sshOn = mutableStateOf(false)
+    val vncOn = mutableStateOf(false)
+    val desktop = mutableStateOf(DESKTOPS[0])
+    val desktopInstalled = mutableStateOf(false)
+    val vncLog = mutableStateListOf<String>()
+    val deviceIp = mutableStateOf("")
+    val backups = mutableStateOf<List<String>>(emptyList())
+    val monitorText = mutableStateOf("")
+    val monitorPorts = mutableStateOf<List<Int>>(emptyList())
+    val busyMonitor = mutableStateOf(false)
+    val ruleName = mutableStateOf("")
+    val ruleTrigger = mutableStateOf("charge:start")
+    val ruleParam = mutableStateOf("")
+    val ruleCommand = mutableStateOf("")
+    val autoLog = mutableStateOf("")
+    val cmdName = mutableStateOf("")
+    val cmdText = mutableStateOf("")
+    val svcStatus = mutableStateOf<Map<String, Boolean>>(emptyMap())
+    val busySvc = mutableStateOf(false)
+    val nmapTarget = mutableStateOf("")
+    val nmapPreset = mutableStateOf("-F")
+    val webPort = mutableStateOf("80")
+    val webOpen = mutableStateOf(false)
+    val fbPath = mutableStateOf("/root")
+    val fbEntries = mutableStateOf<List<String>>(emptyList())
+    val fbBusy = mutableStateOf(false)
+}
+
 @Composable
 fun LinuxScreen() {
     val context = LocalContext.current
@@ -355,18 +396,18 @@ fun LinuxScreen() {
     val rootOk by produceState<Boolean?>(initialValue = null) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Root.available() }
     }
-    var installed by remember { mutableStateOf<List<InstalledDistro>>(emptyList()) }
-    var busy by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf<String?>(null) }
-    var progress by remember { mutableStateOf(-1) }
-    var selected by remember { mutableStateOf<String?>(null) } // id distro terpilih untuk shell
-    var cwd by remember { mutableStateOf("/root") }
-    var cmdInput by remember { mutableStateOf("") }
-    val shellLog = remember { mutableStateListOf<String>() }
-    var sshOn by remember { mutableStateOf(false) }
-    var vncOn by remember { mutableStateOf(false) }
-    var desktop by remember { mutableStateOf(DESKTOPS[0]) }
-    var desktopInstalled by remember { mutableStateOf(false) }
+    var installed by LinuxHolder.installed
+    var busy by LinuxHolder.busy
+    var status by LinuxHolder.status
+    var progress by LinuxHolder.progress
+    var selected by LinuxHolder.selected // id distro terpilih untuk shell
+    var cwd by LinuxHolder.cwd
+    var cmdInput by LinuxHolder.cmdInput
+    val shellLog = LinuxHolder.shellLog
+    var sshOn by LinuxHolder.sshOn
+    var vncOn by LinuxHolder.vncOn
+    var desktop by LinuxHolder.desktop
+    var desktopInstalled by LinuxHolder.desktopInstalled
     var vncPassword by remember {
         mutableStateOf(
             context.getSharedPreferences("mora_linux", Context.MODE_PRIVATE).getString("vnc_password", null)
@@ -375,35 +416,35 @@ fun LinuxScreen() {
                 }
         )
     }
-    val vncLog = remember { mutableStateListOf<String>() }
-    var deviceIp by remember { mutableStateOf("") }
+    val vncLog = LinuxHolder.vncLog
+    var deviceIp by LinuxHolder.deviceIp
     var confirm by remember { mutableStateOf<String?>(null) } // delete:<id>
     var importUri by remember { mutableStateOf<Uri?>(null) }
     var importName by remember { mutableStateOf("") }
     var importId by remember { mutableStateOf("") }
-    var backups by remember { mutableStateOf<List<String>>(emptyList()) }
+    var backups by LinuxHolder.backups
     var confirmRestore by remember { mutableStateOf<String?>(null) }
-    var monitorText by remember { mutableStateOf("") }
-    var monitorPorts by remember { mutableStateOf<List<Int>>(emptyList()) }
-    var busyMonitor by remember { mutableStateOf(false) }
+    var monitorText by LinuxHolder.monitorText
+    var monitorPorts by LinuxHolder.monitorPorts
+    var busyMonitor by LinuxHolder.busyMonitor
     var autoRules by remember { mutableStateOf(Automation.load(context)) }
-    var ruleName by remember { mutableStateOf("") }
-    var ruleTrigger by remember { mutableStateOf("charge:start") }
-    var ruleParam by remember { mutableStateOf("") }
-    var ruleCommand by remember { mutableStateOf("") }
-    var autoLog by remember { mutableStateOf("") }
+    var ruleName by LinuxHolder.ruleName
+    var ruleTrigger by LinuxHolder.ruleTrigger
+    var ruleParam by LinuxHolder.ruleParam
+    var ruleCommand by LinuxHolder.ruleCommand
+    var autoLog by LinuxHolder.autoLog
     var customCmds by remember { mutableStateOf(loadCustomCmds(context)) }
-    var cmdName by remember { mutableStateOf("") }
-    var cmdText by remember { mutableStateOf("") }
-    var svcStatus by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
-    var busySvc by remember { mutableStateOf(false) }
-    var nmapTarget by remember { mutableStateOf("") }
-    var nmapPreset by remember { mutableStateOf("-F") }
-    var webPort by remember { mutableStateOf("80") }
-    var webOpen by remember { mutableStateOf(false) }
-    var fbPath by remember { mutableStateOf("/root") }
-    var fbEntries by remember { mutableStateOf<List<String>>(emptyList()) }
-    var fbBusy by remember { mutableStateOf(false) }
+    var cmdName by LinuxHolder.cmdName
+    var cmdText by LinuxHolder.cmdText
+    var svcStatus by LinuxHolder.svcStatus
+    var busySvc by LinuxHolder.busySvc
+    var nmapTarget by LinuxHolder.nmapTarget
+    var nmapPreset by LinuxHolder.nmapPreset
+    var webPort by LinuxHolder.webPort
+    var webOpen by LinuxHolder.webOpen
+    var fbPath by LinuxHolder.fbPath
+    var fbEntries by LinuxHolder.fbEntries
+    var fbBusy by LinuxHolder.fbBusy
     var fbEditPath by remember { mutableStateOf<String?>(null) }
     var fbEditText by remember { mutableStateOf("") }
 
@@ -466,7 +507,7 @@ fun LinuxScreen() {
             val r = "$LINUX_BASE/$id"
             val inner = "export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root TERM=xterm; cd " +
                 Root.quote(cwd) + " 2>/dev/null; " + cmd + "; echo __MORA_PWD__=\$(pwd)"
-            val res = rootLongLinux("chroot $r /bin/sh -c " + Root.quote(inner), 600)
+            val res = rootLongLinux(Root.chrootCmd(r, inner), 600)
             res.out.lines().forEach { line ->
                 if (line.startsWith("__MORA_PWD__=")) {
                     cwd = line.removePrefix("__MORA_PWD__=").trim().ifBlank { cwd }
@@ -533,7 +574,7 @@ fun LinuxScreen() {
             val inner = "export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root; " +
                 "echo '== PROSES =='; (ps aux 2>/dev/null || ps -ef 2>/dev/null || ps) | head -40; " +
                 "echo '== PORT =='; (ss -tln 2>/dev/null || netstat -tln 2>/dev/null || echo '(ss/netstat tidak tersedia)')"
-            val res = rootLongLinux("chroot $r /bin/sh -c " + Root.quote(inner), 120)
+            val res = rootLongLinux(Root.chrootCmd(r, inner), 120)
             monitorText = res.out
             val portSection = res.out.substringAfter("== PORT ==", "")
             monitorPorts = Regex(":(\\d+)\\s").findAll(portSection)
@@ -596,7 +637,7 @@ fun LinuxScreen() {
             if (ensureMounted(id)) {
                 val r = "$LINUX_BASE/$id"
                 val script = SVC_DEFS.joinToString("; ") { "echo ${it.key}=${'$'}(${it.check} >/dev/null 2>&1 && echo 1 || echo 0)" }
-                val res = Root.sh("chroot $r /bin/sh -c " + Root.quote(script))
+                val res = Root.sh(Root.chrootCmd(r, script))
                 val map = HashMap<String, Boolean>()
                 res.out.lines().forEach { line ->
                     val parts = line.trim().split("=", limit = 2)
@@ -614,7 +655,7 @@ fun LinuxScreen() {
         thread {
             if (ensureMounted(id)) {
                 val r = "$LINUX_BASE/$id"
-                val res = Root.sh("chroot $r /bin/sh -c " + Root.quote(if (start) svc.start else svc.stop))
+                val res = Root.sh(Root.chrootCmd(r, if (start) svc.start else svc.stop))
                 status = (if (start) "Menyalakan " else "Mematikan ") + svc.label + ": " + res.out.trim().take(300).ifBlank { "selesai" }
             }
             busySvc = false
@@ -628,7 +669,7 @@ fun LinuxScreen() {
         thread {
             if (ensureMounted(id)) {
                 val r = "$LINUX_BASE/$id"
-                val res = Root.sh("chroot $r /bin/sh -c " + Root.quote("cd " + Root.quote(path) + " 2>/dev/null && ls -1Ap"))
+                val res = Root.sh(Root.chrootCmd(r, "cd " + Root.quote(path) + " 2>/dev/null && ls -1Ap"))
                 if (res.ok) {
                     fbPath = path
                     fbEntries = res.out.lines().map { it.trim() }.filter { it.isNotBlank() }
@@ -646,10 +687,10 @@ fun LinuxScreen() {
         thread {
             if (ensureMounted(id)) {
                 val r = "$LINUX_BASE/$id"
-                val sizeRes = Root.sh("chroot $r /bin/sh -c " + Root.quote("stat -c %s " + Root.quote(path) + " 2>/dev/null || wc -c < " + Root.quote(path)))
+                val sizeRes = Root.sh(Root.chrootCmd(r, "stat -c %s " + Root.quote(path) + " 2>/dev/null || wc -c < " + Root.quote(path)))
                 val size = sizeRes.out.trim().lines().firstOrNull()?.trim()?.toLongOrNull() ?: -1L
                 if (size in 0..262144) {
-                    val res = Root.sh("chroot $r /bin/sh -c " + Root.quote("cat " + Root.quote(path)))
+                    val res = Root.sh(Root.chrootCmd(r, "cat " + Root.quote(path)))
                     fbEditText = res.out
                     fbEditPath = path
                 } else {
@@ -703,7 +744,7 @@ fun LinuxScreen() {
     fun desktopInstallInner(de: DesktopEnv): String =
         "export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root DEBIAN_FRONTEND=noninteractive; " +
             "if command -v apt-get >/dev/null 2>&1; then " +
-            "apt-get update && apt-get install -y --no-install-recommends ${de.apt} tigervnc-standalone-server dbus-x11 fonts-dejavu-core xauth; " +
+            "apt-get -o DPkg::Lock::Timeout=180 update && apt-get -o DPkg::Lock::Timeout=180 install -y --no-install-recommends ${de.apt} tigervnc-standalone-server dbus-x11 fonts-dejavu-core xauth; " +
             "elif command -v apk >/dev/null 2>&1; then " +
             "grep -q community /etc/apk/repositories || echo https://dl-cdn.alpinelinux.org/alpine/latest-stable/community >> /etc/apk/repositories; " +
             "apk update && apk add ${de.apk} tigervnc dbus-x11 xauth && (apk add font-dejavu || true); " +
@@ -725,7 +766,7 @@ fun LinuxScreen() {
                 return@thread
             }
             val r = "$LINUX_BASE/$id"
-            val res = rootLongLinux("chroot $r /bin/sh -c " + Root.quote(desktopInstallInner(de)), 900)
+            val res = rootLongLinux(Root.chrootCmd(r, desktopInstallInner(de)), 900)
             res.out.lines().filter { it.isNotBlank() }.takeLast(60).forEach { vncLog.add(it) }
             if (!res.out.contains("INSTALL_OK")) {
                 status = if (res.out.contains("NOPKG")) "Manajer paket distro ini tidak dikenali (butuh apt/apk/pacman)."
@@ -734,7 +775,7 @@ fun LinuxScreen() {
                 refresh()
                 return@thread
             }
-            val setup = Root.sh("chroot $r /bin/sh -c " + Root.quote(vncSetupInner(vncPasswordClean(), de.startCmd)))
+            val setup = Root.sh(Root.chrootCmd(r, vncSetupInner(vncPasswordClean(), de.startCmd)))
             desktopInstalled = true
             status = if (setup.out.contains("SETUP_OK")) "${de.label} + VNC terpasang. Ketuk \"Jalankan VNC\" untuk memulai desktop."
             else "${de.label} terpasang, tetapi pengaturan VNC gagal.\n${setup.out.take(300)}"
@@ -757,7 +798,7 @@ fun LinuxScreen() {
             "echo '--- /tmp/xvnc.log ---'; cat /tmp/xvnc.log 2>&1; " +
             "echo '--- /tmp/xstartup.log ---'; cat /tmp/xstartup.log 2>&1; " +
             "echo '--- proses Xvnc ---'; ps aux 2>/dev/null | grep -i xvnc | grep -v grep || echo '(tidak ada Xvnc berjalan)'"
-        val res = Root.sh("chroot $r /bin/sh -c " + Root.quote(inner))
+        val res = Root.sh(Root.chrootCmd(r, inner))
         res.out.lines().filter { it.isNotBlank() }.forEach { vncLog.add(it) }
         while (vncLog.size > 400) vncLog.removeAt(0)
     }
@@ -772,7 +813,7 @@ fun LinuxScreen() {
                 return@thread
             }
             val r = "$LINUX_BASE/$id"
-            Root.sh("chroot $r /bin/sh -c " + Root.quote(vncSetupInner(vncPasswordClean(), desktop.startCmd)))
+            Root.sh(Root.chrootCmd(r, vncSetupInner(vncPasswordClean(), desktop.startCmd)))
             val inner = "export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root DISPLAY=:1; " +
                 "vncsession -kill :1 >/dev/null 2>&1; vncserver -kill :1 >/dev/null 2>&1; pkill -x Xvnc >/dev/null 2>&1; " +
                 "pkill -x xfce4-session >/dev/null 2>&1; pkill -x xfwm4 >/dev/null 2>&1; pkill -x xfdesktop >/dev/null 2>&1; pkill -x xfce4-panel >/dev/null 2>&1; " +
@@ -783,7 +824,7 @@ fun LinuxScreen() {
                 "sleep 2; nohup /root/.config/tigervnc/xstartup >/tmp/xstartup.log 2>&1 & sleep 1; echo XVNC_STARTED; " +
                 "elif command -v vncsession >/dev/null 2>&1; then vncsession root :1; " +
                 "else vncserver :1 -geometry 1280x720 -depth 24 -localhost no; fi"
-            val res = Root.sh("chroot $r /bin/sh -c " + Root.quote(inner))
+            val res = Root.sh(Root.chrootCmd(r, inner))
             res.out.lines().filter { it.isNotBlank() }.takeLast(20).forEach { vncLog.add(it) }
             Thread.sleep(2000)
             vncOn = Root.sh("ss -tln 2>/dev/null | grep -q ':5901 ' && echo 1 || echo 0").out.trim() == "1"
@@ -799,7 +840,7 @@ fun LinuxScreen() {
         busy = true
         thread {
             val r = "$LINUX_BASE/$id"
-            Root.sh("chroot $r /bin/sh -c " + Root.quote("export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root; vncsession -kill :1 >/dev/null 2>&1; vncserver -kill :1 >/dev/null 2>&1; pkill -x Xvnc 2>/dev/null; pkill -x xfce4-session 2>/dev/null; pkill -x xfwm4 2>/dev/null; pkill -x xfdesktop 2>/dev/null; pkill -x xfce4-panel 2>/dev/null; pkill -x lxqt-session 2>/dev/null; pkill -x mate-session 2>/dev/null; pkill -x openbox 2>/dev/null; echo ok"))
+            Root.sh(Root.chrootCmd(r, "export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root; vncsession -kill :1 >/dev/null 2>&1; vncserver -kill :1 >/dev/null 2>&1; pkill -x Xvnc 2>/dev/null; pkill -x xfce4-session 2>/dev/null; pkill -x xfwm4 2>/dev/null; pkill -x xfdesktop 2>/dev/null; pkill -x xfce4-panel 2>/dev/null; pkill -x lxqt-session 2>/dev/null; pkill -x mate-session 2>/dev/null; pkill -x openbox 2>/dev/null; echo ok"))
             vncOn = Root.sh("ss -tln 2>/dev/null | grep -q ':5901 ' && echo 1 || echo 0").out.trim() == "1"
             status = "VNC dihentikan."
             busy = false
@@ -878,10 +919,10 @@ fun LinuxScreen() {
                         if (ensureMounted(cat.id)) {
                             val r = "$LINUX_BASE/${cat.id}"
                             val de = DESKTOPS[0]
-                            val res = rootLongLinux("chroot $r /bin/sh -c " + Root.quote(desktopInstallInner(de)), 900)
+                            val res = rootLongLinux(Root.chrootCmd(r, desktopInstallInner(de)), 900)
                             res.out.lines().filter { it.isNotBlank() }.takeLast(40).forEach { Store.logTerminal(it) }
                             if (res.out.contains("INSTALL_OK")) {
-                                val setup = Root.sh("chroot $r /bin/sh -c " + Root.quote(vncSetupInner(vncPasswordClean(), de.startCmd)))
+                                val setup = Root.sh(Root.chrootCmd(r, vncSetupInner(vncPasswordClean(), de.startCmd)))
                                 desktopInstalled = true
                                 status = if (setup.out.contains("SETUP_OK")) "${cat.name} siap pakai. Ketuk \"Jalankan VNC\" di kartu Desktop untuk membuka XFCE."
                                 else "${cat.name}: desktop terpasang, pengaturan VNC gagal.\n${setup.out.take(300)}"
@@ -1125,7 +1166,7 @@ fun LinuxScreen() {
                             if (ensureMounted(selId)) {
                                 val r = "$LINUX_BASE/$selId"
                                 val res = Root.sh(
-                                    "chroot $r /bin/sh -c " + Root.quote(
+                                    Root.chrootCmd(r, 
                                         "mkdir -p /run/sshd /var/run/sshd; ssh-keygen -A 2>/dev/null; " +
                                             "if [ -x /usr/sbin/sshd ]; then /usr/sbin/sshd -p 8022; echo SSHD_OK; " +
                                             "elif command -v dropbear >/dev/null 2>&1; then dropbear -p 8022 -R; echo DROPBEAR_OK; " +
@@ -1146,7 +1187,7 @@ fun LinuxScreen() {
                         busy = true
                         thread {
                             val r = "$LINUX_BASE/$selId"
-                            Root.sh("chroot $r /bin/sh -c " + Root.quote("pkill -x sshd; pkill -x dropbear; killall sshd dropbear 2>/dev/null; echo ok"))
+                            Root.sh(Root.chrootCmd(r, "pkill -x sshd; pkill -x dropbear; killall sshd dropbear 2>/dev/null; echo ok"))
                             busy = false
                             refresh()
                         }
