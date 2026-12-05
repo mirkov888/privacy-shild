@@ -70,7 +70,7 @@ private val DESKTOPS = listOf(
     DesktopEnv("openbox", "Openbox", "openbox-session", "openbox", "openbox", "openbox")
 )
 
-private data class DistroCatalog(val id: String, val name: String, val desc: String, val url: String, val xz: Boolean)
+private data class DistroCatalog(val id: String, val name: String, val desc: String, val url: String, val xz: Boolean, val withDesktop: Boolean = false)
 
 private val CATALOG = listOf(
     DistroCatalog(
@@ -107,6 +107,11 @@ private val CATALOG = listOf(
         "void", "Void Linux",
         "Rootfs resmi Void (.tar.xz), xbps — ringan & cepat",
         "https://repo-default.voidlinux.org/live/current/void-aarch64-ROOTFS-20250202.tar.xz", true
+    ),
+    DistroCatalog(
+        "debian-desktop", "Debian Desktop (XFCE siap pakai)",
+        "Debian 12 + desktop XFCE + VNC terpasang otomatis setelah rootfs — selesai pasang langsung ketuk Jalankan VNC",
+        "https://github.com/termux/proot-distro/releases/download/v4.17.3/debian-bookworm-aarch64-pd-v4.17.3.tar.xz", true, true
     )
 )
 
@@ -694,6 +699,18 @@ fun LinuxScreen() {
             "cp /root/.config/tigervnc/xstartup /root/.vnc/xstartup; " +
             "chmod +x /root/.config/tigervnc/xstartup /root/.vnc/xstartup; echo SETUP_OK"
 
+    fun desktopInstallInner(de: DesktopEnv): String =
+        "export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root DEBIAN_FRONTEND=noninteractive; " +
+            "if command -v apt-get >/dev/null 2>&1; then " +
+            "apt-get update && apt-get install -y --no-install-recommends ${de.apt} tigervnc-standalone-server dbus-x11 fonts-dejavu-core xauth; " +
+            "elif command -v apk >/dev/null 2>&1; then " +
+            "grep -q community /etc/apk/repositories || echo https://dl-cdn.alpinelinux.org/alpine/latest-stable/community >> /etc/apk/repositories; " +
+            "apk update && apk add ${de.apk} tigervnc dbus-x11 xauth && (apk add font-dejavu || true); " +
+            "elif command -v pacman >/dev/null 2>&1; then " +
+            "pacman -Syu --noconfirm && pacman -S --noconfirm --needed ${de.pacman} tigervnc dbus ttf-dejavu xorg-xauth; " +
+            "else echo NOPKG; exit 1; fi; " +
+            "command -v ${de.startCmd} >/dev/null 2>&1 && command -v vncserver >/dev/null 2>&1 && echo INSTALL_OK || echo INSTALL_FAIL"
+
     fun installDesktopVnc(id: String) {
         if (busy) return
         busy = true
@@ -707,17 +724,7 @@ fun LinuxScreen() {
                 return@thread
             }
             val r = "$LINUX_BASE/$id"
-            val installInner = "export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root DEBIAN_FRONTEND=noninteractive; " +
-                "if command -v apt-get >/dev/null 2>&1; then " +
-                "apt-get update && apt-get install -y --no-install-recommends ${de.apt} tigervnc-standalone-server dbus-x11 fonts-dejavu-core xauth; " +
-                "elif command -v apk >/dev/null 2>&1; then " +
-                "grep -q community /etc/apk/repositories || echo https://dl-cdn.alpinelinux.org/alpine/latest-stable/community >> /etc/apk/repositories; " +
-                "apk update && apk add ${de.apk} tigervnc dbus-x11 xauth && (apk add font-dejavu || true); " +
-                "elif command -v pacman >/dev/null 2>&1; then " +
-                "pacman -Syu --noconfirm && pacman -S --noconfirm --needed ${de.pacman} tigervnc dbus ttf-dejavu xorg-xauth; " +
-                "else echo NOPKG; exit 1; fi; " +
-                "command -v ${de.startCmd} >/dev/null 2>&1 && command -v vncserver >/dev/null 2>&1 && echo INSTALL_OK || echo INSTALL_FAIL"
-            val res = rootLongLinux("chroot $r /bin/sh -c " + Root.quote(installInner), 900)
+            val res = rootLongLinux("chroot $r /bin/sh -c " + Root.quote(desktopInstallInner(de)), 900)
             res.out.lines().filter { it.isNotBlank() }.takeLast(60).forEach { vncLog.add(it) }
             if (!res.out.contains("INSTALL_OK")) {
                 status = if (res.out.contains("NOPKG")) "Manajer paket distro ini tidak dikenali (butuh apt/apk/pacman)."
@@ -863,9 +870,32 @@ fun LinuxScreen() {
                     }
                 }
                 if (extractAndSetup(cat.id, cat.name, tarFile, cat.xz)) {
-                    status = "${cat.name} terpasang. Pilih distro lalu jalankan perintah di Shell Linux."
-                    Store.logTerminal("${cat.name} terpasang di /data/local/mora-linux/${cat.id}.")
                     selected = cat.id
+                    if (cat.withDesktop) {
+                        status = "${cat.name}: rootfs terpasang. Memasang desktop XFCE + VNC… (unduhan ±300 MB, bisa 5–15 menit — jangan tutup aplikasi)"
+                        Store.logTerminal("Memasang desktop XFCE + VNC di ${cat.id}…")
+                        if (ensureMounted(cat.id)) {
+                            val r = "$LINUX_BASE/${cat.id}"
+                            val de = DESKTOPS[0]
+                            val res = rootLongLinux("chroot $r /bin/sh -c " + Root.quote(desktopInstallInner(de)), 900)
+                            res.out.lines().filter { it.isNotBlank() }.takeLast(40).forEach { Store.logTerminal(it) }
+                            if (res.out.contains("INSTALL_OK")) {
+                                val setup = Root.sh("chroot $r /bin/sh -c " + Root.quote(vncSetupInner(vncPasswordClean(), de.startCmd)))
+                                desktopInstalled = true
+                                status = if (setup.out.contains("SETUP_OK")) "${cat.name} siap pakai. Ketuk \"Jalankan VNC\" di kartu Desktop untuk membuka XFCE."
+                                else "${cat.name}: desktop terpasang, pengaturan VNC gagal.\n${setup.out.take(300)}"
+                                Store.logTerminal("${cat.name} siap pakai (XFCE + VNC).")
+                            } else {
+                                status = "${cat.name}: rootfs terpasang, tetapi pemasangan desktop gagal — coba lagi dari kartu Desktop + VNC."
+                                Store.logTerminal("Pemasangan desktop ${cat.id} gagal.")
+                            }
+                        } else {
+                            status = "${cat.name}: rootfs terpasang, gagal mount untuk pemasangan desktop."
+                        }
+                    } else {
+                        status = "${cat.name} terpasang. Pilih distro lalu jalankan perintah di Shell Linux."
+                        Store.logTerminal("${cat.name} terpasang di /data/local/mora-linux/${cat.id}.")
+                    }
                 } else {
                     status = "Ekstrak ${cat.name} gagal."
                     Store.logTerminal("Ekstrak ${cat.name} gagal.")
