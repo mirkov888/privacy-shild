@@ -366,6 +366,10 @@ fun NetworkToolsScreen() {
     var connectTarget by remember { mutableStateOf<ScanEntry?>(null) }
     var connectPassword by remember { mutableStateOf("") }
 
+    var macCurrent by remember { mutableStateOf("") }
+    var macCustom by remember { mutableStateOf("") }
+    var macStatus by remember { mutableStateOf("") }
+
     var testRunning by remember { mutableStateOf(false) }
     var testPhase by remember { mutableStateOf("") }
     var testPingMs by remember { mutableStateOf<Long?>(null) }
@@ -398,6 +402,44 @@ fun NetworkToolsScreen() {
         }
     }
 
+    fun refreshMac() {
+        scope.launch {
+            val result = withContext(Dispatchers.IO) { Root.sh("cat /sys/class/net/wlan0/address 2>&1") }
+            macCurrent = result.out.trim().lines().firstOrNull()?.trim().orEmpty()
+        }
+    }
+
+    fun applyMac(mac: String, label: String) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            val prefs = context.getSharedPreferences("mora_mac", Context.MODE_PRIVATE)
+            val before = withContext(Dispatchers.IO) { Root.sh("cat /sys/class/net/wlan0/address 2>&1").out.trim() }
+            if (prefs.getString("orig_wlan0", "").isNullOrBlank() && before.matches(Regex("([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}"))) {
+                prefs.edit().putString("orig_wlan0", before).apply()
+            }
+            val result = withContext(Dispatchers.IO) {
+                Root.sh("ip link set wlan0 down 2>&1; ip link set wlan0 address $mac 2>&1; ip link set wlan0 up 2>&1; sleep 1; cat /sys/class/net/wlan0/address 2>&1")
+            }
+            val now = result.out.trim().lines().lastOrNull()?.trim().orEmpty()
+            macCurrent = now
+            macStatus = if (now.equals(mac, ignoreCase = true)) {
+                "$label berhasil — MAC sekarang $now. WiFi akan tersambung ulang."
+            } else {
+                "$label gagal (MAC tetap ${now.ifBlank { "?" }}). Driver WiFi ROM ini mungkin menolak perubahan MAC.\n${result.out.take(200)}"
+            }
+            busy = false
+        }
+    }
+
+    fun randomMac(): String {
+        val rnd = java.util.Random()
+        val bytes = ByteArray(6)
+        rnd.nextBytes(bytes)
+        bytes[0] = ((bytes[0].toInt() and 0xFC) or 0x02).toByte()
+        return bytes.joinToString(":") { String.format(java.util.Locale.US, "%02x", it) }
+    }
+
     // Sampler kecepatan + info koneksi, 1 detik.
     LaunchedEffect(Unit) {
         var lastRx = TrafficStats.getTotalRxBytes()
@@ -424,6 +466,7 @@ fun NetworkToolsScreen() {
     LaunchedEffect(Unit) {
         scanEntries = withContext(Dispatchers.IO) { readScanResults(context) }
         refreshSaved()
+        refreshMac()
     }
 
     LazyColumn(
@@ -827,6 +870,43 @@ fun NetworkToolsScreen() {
                             }
                         ) { Text("Lupakan") }
                     }
+                }
+            }
+        }
+
+        // ---------- MAC Changer ----------
+        item { SectionHeader("MAC Changer") }
+        item {
+            MoraCard {
+                Text("MAC Changer — wlan0", fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Ubah alamat MAC WiFi lewat root (ip link). Koneksi WiFi putus sesaat lalu tersambung ulang. MAC kembali seperti semula setelah reboot; MAC asli tersimpan untuk dipulihkan.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                InfoRow("MAC saat ini", macCurrent.ifBlank { "—" })
+                val origMac = context.getSharedPreferences("mora_mac", Context.MODE_PRIVATE).getString("orig_wlan0", "").orEmpty()
+                if (origMac.isNotBlank()) InfoRow("MAC asli tersimpan", origMac)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { applyMac(randomMac(), "MAC acak") }, enabled = !busy && rootOk) { Text("MAC acak") }
+                    OutlinedButton(onClick = { refreshMac() }, enabled = !busy) { Text("Periksa") }
+                    if (origMac.isNotBlank()) {
+                        OutlinedButton(onClick = { applyMac(origMac, "Pulihkan MAC asli") }, enabled = !busy && rootOk) { Text("Pulihkan asli") }
+                    }
+                }
+                OutlinedTextField(
+                    macCustom, { macCustom = it },
+                    label = { Text("MAC custom (xx:xx:xx:xx:xx:xx)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Button(
+                    onClick = { applyMac(macCustom.trim(), "MAC custom") },
+                    enabled = !busy && rootOk && macCustom.trim().matches(Regex("([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}")),
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Terapkan MAC custom") }
+                if (macStatus.isNotBlank()) {
+                    Text(macStatus, style = MaterialTheme.typography.bodySmall)
                 }
             }
         }

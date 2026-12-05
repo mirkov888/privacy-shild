@@ -1,5 +1,6 @@
 package com.mora.shield
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -108,6 +109,73 @@ private val CATALOG = listOf(
 
 // ---------- Software Center (preset 1-klik, dibangun ulang dari nol) ----------
 
+// ---------- Perintah Kustom ----------
+
+private data class CustomCmd(val name: String, val command: String)
+
+private fun loadCustomCmds(context: Context): List<CustomCmd> {
+    val raw = context.getSharedPreferences("mora_custom_cmds", Context.MODE_PRIVATE).getString("cmds", "[]") ?: "[]"
+    val out = ArrayList<CustomCmd>()
+    try {
+        val arr = org.json.JSONArray(raw)
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            out.add(CustomCmd(o.optString("name"), o.optString("command")))
+        }
+    } catch (_: Exception) {
+    }
+    return out
+}
+
+private fun saveCustomCmds(context: Context, cmds: List<CustomCmd>) {
+    val arr = org.json.JSONArray()
+    cmds.forEach { c -> arr.put(org.json.JSONObject().put("name", c.name).put("command", c.command)) }
+    context.getSharedPreferences("mora_custom_cmds", Context.MODE_PRIVATE).edit().putString("cmds", arr.toString()).apply()
+}
+
+// ---------- Panel layanan ----------
+
+private data class SvcDef(val key: String, val label: String, val start: String, val stop: String, val check: String)
+
+private val SVC_DEFS = listOf(
+    SvcDef(
+        "nginx", "Nginx (web)",
+        "nginx 2>&1 || service nginx start 2>&1 || rc-service nginx start 2>&1",
+        "nginx -s stop 2>&1 || service nginx stop 2>&1 || rc-service nginx stop 2>&1 || pkill -x nginx",
+        "pgrep -x nginx"
+    ),
+    SvcDef(
+        "apache", "Apache (web)",
+        "apache2ctl start 2>&1 || httpd -k start 2>&1 || service apache2 start 2>&1 || rc-service apache2 start 2>&1",
+        "apache2ctl stop 2>&1 || httpd -k stop 2>&1 || service apache2 stop 2>&1 || rc-service apache2 stop 2>&1 || pkill -x apache2 || pkill -x httpd",
+        "pgrep -x apache2 || pgrep -x httpd"
+    ),
+    SvcDef(
+        "postgresql", "PostgreSQL",
+        "service postgresql start 2>&1 || rc-service postgresql start 2>&1 || su postgres -c 'pg_ctl start' 2>&1",
+        "service postgresql stop 2>&1 || rc-service postgresql stop 2>&1 || su postgres -c 'pg_ctl stop' 2>&1 || pkill -x postgres",
+        "pgrep -x postgres"
+    ),
+    SvcDef(
+        "mariadb", "MariaDB / MySQL",
+        "service mariadb start 2>&1 || service mysql start 2>&1 || rc-service mariadb start 2>&1 || (mysqld_safe >/dev/null 2>&1 &)",
+        "service mariadb stop 2>&1 || service mysql stop 2>&1 || rc-service mariadb stop 2>&1 || pkill -x mariadbd || pkill -x mysqld",
+        "pgrep -x mariadbd || pgrep -x mysqld"
+    ),
+    SvcDef(
+        "redis", "Redis",
+        "redis-server --daemonize yes 2>&1 || service redis-server start 2>&1 || rc-service redis start 2>&1",
+        "redis-cli shutdown 2>&1 || service redis-server stop 2>&1 || rc-service redis stop 2>&1 || pkill -x redis-server",
+        "pgrep -x redis-server"
+    ),
+    SvcDef(
+        "cron", "Cron (penjadwal)",
+        "service cron start 2>&1 || rc-service crond start 2>&1 || crond 2>&1",
+        "service cron stop 2>&1 || rc-service crond stop 2>&1 || pkill -x cron || pkill -x crond",
+        "pgrep -x cron || pgrep -x crond"
+    )
+)
+
 private fun pmFor(id: String): String = when (id) {
     "alpine" -> "apk"
     "arch" -> "pacman"
@@ -145,6 +213,7 @@ private val SOFT_PRESETS = listOf(
     SoftPreset("nginx", "Web server", "nginx", "nginx", "nginx", "nginx", "nginx"),
     SoftPreset("tmux + htop", "Terminal multiplexer & monitor proses", "tmux htop", "tmux htop", "tmux htop", "tmux htop", "tmux htop"),
     SoftPreset("FFmpeg", "Konversi audio/video", "ffmpeg", "ffmpeg", "ffmpeg", "ffmpeg-free", "ffmpeg"),
+    SoftPreset("Nmap", "Pemindai jaringan untuk kartu Nmap", "nmap", "nmap", "nmap", "nmap", "nmap"),
     SoftPreset("Alat dasar", "curl, wget, nano, unzip", "curl wget nano unzip", "curl wget nano unzip", "curl wget nano unzip", "curl wget nano unzip", "curl wget nano unzip")
 )
 
@@ -308,6 +377,13 @@ fun LinuxScreen() {
     var ruleParam by remember { mutableStateOf("") }
     var ruleCommand by remember { mutableStateOf("") }
     var autoLog by remember { mutableStateOf("") }
+    var customCmds by remember { mutableStateOf(loadCustomCmds(context)) }
+    var cmdName by remember { mutableStateOf("") }
+    var cmdText by remember { mutableStateOf("") }
+    var svcStatus by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
+    var busySvc by remember { mutableStateOf(false) }
+    var nmapTarget by remember { mutableStateOf("") }
+    var nmapPreset by remember { mutableStateOf("-F") }
 
     fun refresh() {
         if (busy) return
@@ -482,6 +558,39 @@ fun LinuxScreen() {
                 status = "Pasang perintah gagal: ${e.message}"
             }
             busy = false
+        }
+    }
+
+    fun refreshSvcStatus(id: String) {
+        if (busySvc) return
+        busySvc = true
+        thread {
+            if (ensureMounted(id)) {
+                val r = "$LINUX_BASE/$id"
+                val script = SVC_DEFS.joinToString("; ") { "echo ${it.key}=${'$'}(${it.check} >/dev/null 2>&1 && echo 1 || echo 0)" }
+                val res = Root.sh("chroot $r /bin/sh -c " + Root.quote(script))
+                val map = HashMap<String, Boolean>()
+                res.out.lines().forEach { line ->
+                    val parts = line.trim().split("=", limit = 2)
+                    if (parts.size == 2) map[parts[0]] = parts[1] == "1"
+                }
+                svcStatus = map
+            }
+            busySvc = false
+        }
+    }
+
+    fun svcAction(id: String, svc: SvcDef, start: Boolean) {
+        if (busySvc) return
+        busySvc = true
+        thread {
+            if (ensureMounted(id)) {
+                val r = "$LINUX_BASE/$id"
+                val res = Root.sh("chroot $r /bin/sh -c " + Root.quote(if (start) svc.start else svc.stop))
+                status = (if (start) "Menyalakan " else "Mematikan ") + svc.label + ": " + res.out.trim().take(300).ifBlank { "selesai" }
+            }
+            busySvc = false
+            refreshSvcStatus(id)
         }
     }
 
@@ -1091,6 +1200,120 @@ fun LinuxScreen() {
                         }
                     }
                 }
+            }
+
+            // ---------- Perintah Kustom ----------
+            MoraCard {
+                Text("Perintah Kustom — $selId", fontWeight = FontWeight.Bold)
+                Text(
+                    "Tombol perintah buatanmu sendiri yang jalan di distro terpilih. Hasilnya muncul di log Shell Linux di atas.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (customCmds.isEmpty()) {
+                    Text(
+                        "Belum ada perintah kustom.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                customCmds.forEach { cmd ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Button(onClick = { runShell(selId, cmd.command) }, enabled = !busy, modifier = Modifier.weight(1f)) {
+                            Text(cmd.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        TextButton(onClick = {
+                            customCmds = customCmds.filter { it !== cmd }
+                            saveCustomCmds(context, customCmds)
+                        }) { Text("Hapus") }
+                    }
+                    Text(
+                        cmd.command,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                OutlinedTextField(cmdName, { cmdName = it }, label = { Text("Nama tombol") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(cmdText, { cmdText = it }, label = { Text("Perintah shell") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Button(
+                    onClick = {
+                        customCmds = customCmds + CustomCmd(cmdName.ifBlank { "Perintah" }, cmdText.trim())
+                        saveCustomCmds(context, customCmds)
+                        cmdName = ""
+                        cmdText = ""
+                    },
+                    enabled = cmdText.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Tambah perintah") }
+            }
+
+            // ---------- Layanan umum ----------
+            MoraCard {
+                Text("Layanan umum — $selId", fontWeight = FontWeight.Bold)
+                Text(
+                    "Nyalakan/matikan layanan di dalam distro (harus sudah terpasang — lihat Software Center). Status diperiksa dari proses yang berjalan.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                SVC_DEFS.forEach { svc ->
+                    val on = svcStatus[svc.key]
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(svc.label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            StatusChip(
+                                text = when (on) {
+                                    true -> "Aktif"
+                                    false -> "Mati"
+                                    null -> "Belum diperiksa"
+                                },
+                                container = if (on == true) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.errorContainer,
+                                content = if (on == true) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onErrorContainer
+                            )
+                        }
+                        if (on == true) {
+                            OutlinedButton(onClick = { svcAction(selId, svc, false) }, enabled = !busySvc) { Text("Matikan") }
+                        } else {
+                            Button(onClick = { svcAction(selId, svc, true) }, enabled = !busySvc) { Text("Nyalakan") }
+                        }
+                    }
+                }
+                OutlinedButton(onClick = { refreshSvcStatus(selId) }, enabled = !busySvc, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (busySvc) "Memeriksa…" else "Periksa status layanan")
+                }
+            }
+
+            // ---------- Nmap ----------
+            MoraCard {
+                Text("Nmap — $selId", fontWeight = FontWeight.Bold)
+                Text(
+                    "Pemindai jaringan di dalam distro. Butuh nmap terpasang (Software Center → Nmap). Hasilnya muncul di log Shell Linux di atas.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    nmapTarget, { nmapTarget = it },
+                    label = { Text("Target (IP / hostname / rentang, mis. 192.168.1.0/24)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        "-sn" to "Ping scan",
+                        "-F" to "Port umum",
+                        "-sV" to "Layanan+versi",
+                        "-O" to "Deteksi OS",
+                        "-p-" to "Semua port"
+                    ).forEach { (flag, label) ->
+                        FilterChip(nmapPreset == flag, { nmapPreset = flag }, { Text(label) })
+                    }
+                }
+                Button(
+                    onClick = { runShell(selId, "nmap $nmapPreset ${nmapTarget.trim()}") },
+                    enabled = !busy && nmapTarget.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Pindai") }
             }
 
             // ---------- Desktop + VNC ----------
