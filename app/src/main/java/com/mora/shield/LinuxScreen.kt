@@ -695,6 +695,7 @@ fun LinuxScreen() {
             "printf '%s\\n' '#!/bin/sh' 'unset SESSION_MANAGER' 'unset DBUS_SESSION_BUS_ADDRESS' " +
             "'export XDG_RUNTIME_DIR=/tmp/runtime-root' 'mkdir -p \"\$XDG_RUNTIME_DIR\"' 'chmod 700 \"\$XDG_RUNTIME_DIR\"' " +
             "'export TMPDIR=/tmp' " +
+            "'[ -f /root/.mora-gpu-env ] && . /root/.mora-gpu-env' " +
             "'exec dbus-launch --exit-with-session sh -c \"xfconf-query -c xfwm4 -p /general/use_compositing -s false 2>/dev/null; exec $startCmd\"' > /root/.config/tigervnc/xstartup; " +
             "cp /root/.config/tigervnc/xstartup /root/.vnc/xstartup; " +
             "chmod +x /root/.config/tigervnc/xstartup /root/.vnc/xstartup; echo SETUP_OK"
@@ -1555,6 +1556,9 @@ fun LinuxScreen() {
                     }
                 )
             }
+
+            // ---------- Akselerasi GPU ----------
+            GpuAccelCard(selId, ::runShell, busy)
 
             // ---------- Desktop + VNC ----------
             MoraCard {

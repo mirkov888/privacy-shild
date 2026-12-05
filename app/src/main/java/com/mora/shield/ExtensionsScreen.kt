@@ -130,6 +130,7 @@ fun ExtensionsScreen() {
         Modifier.fillMaxSize().padding(12.dp).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        OutlinedButton(onClick = { Store.requestedTab = 35 }) { Text("← Kembali ke Browser Privasi") }
         Text("Ekstensi Browser", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Text(
             "Ekstensi WebExtension asli untuk mesin GeckoView (Firefox), dipasang dari addons.mozilla.org (AMO) resmi. Aktif otomatis di sesi privat Browser Privasi.",

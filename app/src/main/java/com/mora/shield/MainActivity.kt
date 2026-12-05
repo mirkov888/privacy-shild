@@ -195,7 +195,7 @@ fun MoraApp() {
     }
 
     // Sub-layar (indeks >= 4, selain tab Terminal 34) dibuka dari "Lainnya" (3): Back kembali ke sana, bukan keluar aplikasi.
-    BackHandler(enabled = selectedTab >= 4 && selectedTab != 34) { selectedTab = 3 }
+    BackHandler(enabled = selectedTab >= 4 && selectedTab != 34) { selectedTab = if (selectedTab == 36) 35 else 3 }
 
     // Navigasi programatik (mis. tombol "Jelaskan AI" dari Terminal).
     LaunchedEffect(Store.requestedTab) {

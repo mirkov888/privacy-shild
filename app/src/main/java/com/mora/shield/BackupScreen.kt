@@ -52,7 +52,7 @@ import kotlin.concurrent.thread
 // pulihkan kapan pun (pasang ulang + data + kepemilikan).
 // =====================================================
 
-private const val BACKUP_BASE = "/sdcard/MoraBackup/apps"
+private const val BACKUP_INTERNAL = "/sdcard/MoraBackup/apps"
 
 private fun rootLongBackup(script: String, timeoutSec: Long = 900): Pair<Int, String> {
     return try {
@@ -95,10 +95,13 @@ fun BackupScreen() {
     val backups = remember { mutableStateListOf<AppBackup>() }
     var restoreTarget by remember { mutableStateOf<AppBackup?>(null) }
     var deleteTarget by remember { mutableStateOf<AppBackup?>(null) }
+    val backupPrefs = remember { context.getSharedPreferences("mora_backup", android.content.Context.MODE_PRIVATE) }
+    var backupBase by remember { mutableStateOf(backupPrefs.getString("base", BACKUP_INTERNAL) ?: BACKUP_INTERNAL) }
+    var storages by remember { mutableStateOf(listOf("Internal" to BACKUP_INTERNAL)) }
 
     fun refreshBackups() {
         thread {
-            val script = "mkdir -p $BACKUP_BASE; for d in $BACKUP_BASE/*/; do [ -d \"\$d\" ] || continue; " +
+            val script = "mkdir -p $backupBase; for d in $backupBase/*/; do [ -d \"\$d\" ] || continue; " +
                 "name=\$(basename \"\$d\"); pkg=\$(grep '^pkg=' \"\$d/meta.txt\" 2>/dev/null | cut -d= -f2); " +
                 "label=\$(grep '^label=' \"\$d/meta.txt\" 2>/dev/null | cut -d= -f2-); " +
                 "ver=\$(grep '^version=' \"\$d/meta.txt\" 2>/dev/null | cut -d= -f2-); " +
@@ -117,6 +120,14 @@ fun BackupScreen() {
 
     LaunchedEffect(Unit) {
         thread {
+            // Deteksi kartu SD eksternal dari /storage
+            val vols = Root.sh("ls /storage 2>/dev/null").out.lines()
+                .map { it.trim() }
+                .filter { it.isNotBlank() && it != "emulated" && it != "self" && it != "sdcard" }
+            storages = listOf("Internal" to BACKUP_INTERNAL) + vols.map { "SD Card ($it)" to "/storage/$it/MoraBackup/apps" }
+            if (storages.none { it.second == backupBase }) backupBase = BACKUP_INTERNAL
+        }
+        thread {
             apps = AppControlManager.list(context).sortedBy { it.label.lowercase() }
             loading = false
         }
@@ -131,7 +142,7 @@ fun BackupScreen() {
 
     fun backupOne(app: ManagedApp): Boolean {
         val ts = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
-        val dir = "$BACKUP_BASE/${app.packageName}_$ts"
+        val dir = "$backupBase/${app.packageName}_$ts"
         val pkg = app.packageName
         val script = """
             mkdir -p $dir/apk
@@ -156,7 +167,7 @@ fun BackupScreen() {
         busy = true
         status = "Memulihkan ${b.label}…"
         thread {
-            val dir = "$BACKUP_BASE/${b.dir}"
+            val dir = "$backupBase/${b.dir}"
             val pkg = b.pkg
             val script = """
                 am force-stop $pkg 2>/dev/null
@@ -191,7 +202,17 @@ fun BackupScreen() {
     ) {
         item {
             MoraCard {
-                SectionHeader("Cadangkan aplikasi + data", "APK + data disimpan ke /sdcard/MoraBackup/apps — pulihkan kapan pun, misalnya setelah ganti ROM")
+                SectionHeader("Cadangkan aplikasi + data", "APK + data disimpan ke $backupBase — pulihkan kapan pun, misalnya setelah ganti ROM")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Penyimpanan:", style = MaterialTheme.typography.bodySmall)
+                    storages.forEach { (label, path) ->
+                        FilterChip(backupBase == path, {
+                            backupBase = path
+                            backupPrefs.edit().putString("base", path).apply()
+                            refreshBackups()
+                        }, { Text(label) })
+                    }
+                }
                 OutlinedTextField(
                     query, { query = it },
                     label = { Text("Cari aplikasi") },
@@ -259,7 +280,7 @@ fun BackupScreen() {
             MoraCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        SectionHeader("Cadangan tersimpan", "${backups.size} cadangan di /sdcard/MoraBackup/apps")
+                        SectionHeader("Cadangan tersimpan", "${backups.size} cadangan di $backupBase")
                     }
                     IconButton(onClick = { refreshBackups() }) {
                         Icon(Icons.Filled.Refresh, contentDescription = "Muat ulang")
@@ -316,7 +337,7 @@ fun BackupScreen() {
                 Button(onClick = {
                     deleteTarget = null
                     thread {
-                        Root.sh("rm -rf $BACKUP_BASE/${b.dir}")
+                        Root.sh("rm -rf $backupBase/${b.dir}")
                         refreshBackups()
                     }
                 }) { Text("Hapus") }
