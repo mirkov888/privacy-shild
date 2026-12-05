@@ -74,6 +74,7 @@ fun MoreScreen(onSelect: (Int) -> Unit) {
             MoreEntry("Firewall per Aplikasi", "Blokir akses WiFi / data seluler per aplikasi lewat iptables", Icons.Filled.Lock, 38),
             MoreEntry("Ad-blocker Hosts", "Blokir iklan & pelacak se-sistem lewat file hosts systemless + whitelist", Icons.Filled.List, 39),
             MoreEntry("Server & Bot", "Self-hosting & bot di chroot Linux: File Browser, Syncthing, tunnel publik, bot Telegram, autostart", Icons.Filled.PlayArrow, 41),
+            MoreEntry("Pengunduh", "Unduh video/audio dari YouTube, TikTok, IG, FB, YT Music & 1800+ situs (yt-dlp)", Icons.Filled.PlayArrow, 42),
             MoreEntry("Alat", "Diagnostik, pemantauan layar, Kernel Manager, dan utilitas", Icons.Filled.List, 6)
         ),
         "Audio" to listOf(
