@@ -1,10 +1,12 @@
 package com.mora.shield
 
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.app.DownloadManager
 import android.content.Context
 import android.net.Uri
 import android.os.Environment
+import android.view.View
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -12,7 +14,10 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,17 +32,24 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import java.io.ByteArrayInputStream
+import kotlin.concurrent.thread
 
 // =====================================================
 // Browser Privasi: WebView tanpa riwayat persisten,
@@ -75,6 +87,31 @@ fun PrivacyBrowserScreen() {
     var blockedCount by remember { mutableStateOf(0) }
     var webView by remember { mutableStateOf<WebView?>(null) }
     var status by remember { mutableStateOf("") }
+    var fullscreen by remember { mutableStateOf(false) }
+    var customView by remember { mutableStateOf<View?>(null) }
+    var customCallback by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
+    var filterInfo by remember { mutableStateOf("") }
+    var filterUpdating by remember { mutableStateOf(false) }
+    val view = LocalView.current
+
+    LaunchedEffect(Unit) {
+        thread {
+            FilterLists.load(context)
+            filterInfo = if (FilterLists.ruleCount > 0) "Daftar filter: ${FilterLists.ruleCount} domain (diperbarui ${FilterLists.lastUpdated})"
+            else "Daftar filter belum diunduh — ketuk Perbarui daftar blokir."
+        }
+    }
+
+    fun setImmersive(on: Boolean) {
+        val activity = context as? Activity ?: return
+        val controller = WindowCompat.getInsetsController(activity.window, view)
+        if (on) {
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        } else {
+            controller.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
 
     fun clearSession(wv: WebView?) {
         wv?.clearCache(true)
@@ -87,15 +124,18 @@ fun PrivacyBrowserScreen() {
 
     DisposableEffect(Unit) {
         onDispose {
+            setImmersive(false)
             clearSession(webView)
             webView?.destroy()
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Box(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().padding(if (fullscreen) 0.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (!fullscreen) {
         Text("Browser Privasi", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Text(
-            "Tanpa riwayat tersimpan · cookie pihak ketiga mati · $blockedCount pelacak diblokir sesi ini · data dibersihkan saat keluar.",
+            "Tanpa riwayat tersimpan · cookie pihak ketiga mati · $blockedCount iklan/pelacak diblokir sesi ini · data dibersihkan saat keluar.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -122,6 +162,10 @@ fun PrivacyBrowserScreen() {
                 status = "Data sesi dibersihkan."
                 webView?.loadUrl("about:blank")
             }) { Text("Hapus data") }
+            OutlinedButton(onClick = {
+                fullscreen = true
+                setImmersive(true)
+            }) { Text("Layar penuh") }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -141,6 +185,20 @@ fun PrivacyBrowserScreen() {
                 })
             }
         }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton(
+                enabled = !filterUpdating,
+                onClick = {
+                    filterUpdating = true
+                    thread {
+                        status = FilterLists.update(context)
+                        filterInfo = "Daftar filter: ${FilterLists.ruleCount} domain (diperbarui ${FilterLists.lastUpdated})"
+                        filterUpdating = false
+                    }
+                }
+            ) { Text(if (filterUpdating) "Mengunduh…" else "Perbarui daftar blokir") }
+            Text(filterInfo, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         if (progress in 1..99) {
             LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
         }
@@ -149,6 +207,7 @@ fun PrivacyBrowserScreen() {
         }
         if (status.isNotBlank()) {
             Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         }
         AndroidView(
             modifier = Modifier.fillMaxWidth().weight(1f),
@@ -165,7 +224,7 @@ fun PrivacyBrowserScreen() {
                     webViewClient = object : WebViewClient() {
                         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                             val host = request.url.host ?: return null
-                            if (TRACKER_DOMAINS.any { host == it || host.endsWith(".$it") }) {
+                            if (TRACKER_DOMAINS.any { host == it || host.endsWith(".$it") } || FilterLists.isBlocked(host)) {
                                 blockedCount++
                                 return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
                             }
@@ -184,11 +243,28 @@ fun PrivacyBrowserScreen() {
                         override fun onPageFinished(view: WebView, url: String) {
                             currentUrl = url
                             if (url != "about:blank") urlInput = url
+                            // Sembunyikan wadah iklan umum (kosmetik dasar)
+                            view.evaluateJavascript(
+                                "(function(){var s=document.createElement('style');s.innerHTML='ins.adsbygoogle,[id^=\"google_ads\"],[class*=\"ad-banner\"],[class*=\"adsbygoogle\"],.ad-container,.advertisement{display:none!important}';document.head.appendChild(s);})()",
+                                null
+                            )
                         }
                     }
                     webChromeClient = object : WebChromeClient() {
                         override fun onProgressChanged(view: WebView, newProgress: Int) {
                             progress = newProgress
+                        }
+
+                        override fun onShowCustomView(view: View, callback: CustomViewCallback) {
+                            customView = view
+                            customCallback = callback
+                            setImmersive(true)
+                        }
+
+                        override fun onHideCustomView() {
+                            customView = null
+                            customCallback = null
+                            if (!fullscreen) setImmersive(false)
                         }
                     }
                     setDownloadListener { url, _, contentDisposition, mimeType, _ ->
@@ -209,5 +285,21 @@ fun PrivacyBrowserScreen() {
                 }
             }
         )
+    }
+    if (fullscreen) {
+        OutlinedButton(
+            onClick = {
+                fullscreen = false
+                setImmersive(false)
+            },
+            modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
+        ) { Text("Keluar layar penuh") }
+    }
+    customView?.let { cv ->
+        AndroidView(
+            factory = { ctx -> FrameLayout(ctx).apply { addView(cv) } },
+            modifier = Modifier.fillMaxSize().background(Color.Black)
+        )
+    }
     }
 }
