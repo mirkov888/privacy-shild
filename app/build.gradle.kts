@@ -93,6 +93,10 @@ dependencies {
 
     // Mesin AI lokal on-device (llama.cpp via Llamatik, model GGUF).
     implementation("com.llamatik:library:1.10.1")
+
+    // Mesin browser kedua: GeckoView (Firefox) — mendukung ekstensi WebExtension
+    // (uBlock Origin dll.) di Browser Privasi. Repo: maven.mozilla.org.
+    implementation("org.mozilla.geckoview:geckoview:140.0.20250616215311")
     testImplementation("junit:junit:4.13.2")
     // Use the real JSON-java implementation in JVM tests instead of Android SDK JSON stubs.
     testImplementation("org.json:json:20260814")

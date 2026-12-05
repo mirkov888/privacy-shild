@@ -12,6 +12,7 @@ dependencyResolutionManagement {
         google()
         mavenCentral()
         maven { url = uri("https://artifactory.appodeal.com/appodeal-public/") }
+        maven { url = uri("https://maven.mozilla.org/maven2/") }
     }
 }
 

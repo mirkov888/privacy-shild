@@ -79,6 +79,46 @@ private const val DESKTOP_UA =
 @Composable
 fun PrivacyBrowserScreen() {
     val context = LocalContext.current
+    // Mesin: 0 = WebView (Chromium), 1 = GeckoView (Firefox, mendukung ekstensi)
+    var engine by remember {
+        mutableStateOf(
+            context.getSharedPreferences("mora_browser", Context.MODE_PRIVATE).getInt("engine", 0)
+        )
+    }
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
+        ) {
+            androidx.compose.material3.FilterChip(
+                selected = engine == 0,
+                onClick = {
+                    engine = 0
+                    context.getSharedPreferences("mora_browser", Context.MODE_PRIVATE).edit().putInt("engine", 0).apply()
+                },
+                label = { Text("WebView") }
+            )
+            androidx.compose.material3.FilterChip(
+                selected = engine == 1,
+                onClick = {
+                    engine = 1
+                    context.getSharedPreferences("mora_browser", Context.MODE_PRIVATE).edit().putInt("engine", 1).apply()
+                },
+                label = { Text("GeckoView · ekstensi") }
+            )
+        }
+        if (engine == 1) {
+            GeckoBrowserContent()
+            return@Column
+        }
+        WebViewBrowserContent()
+    }
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+private fun WebViewBrowserContent() {
+    val context = LocalContext.current
     var urlInput by remember { mutableStateOf("https://duckduckgo.com") }
     var currentUrl by remember { mutableStateOf("") }
     var progress by remember { mutableStateOf(0) }
