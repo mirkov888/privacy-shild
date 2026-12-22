@@ -265,6 +265,7 @@ fun MoraApp() {
         42 -> "Pengunduh"
         43 -> "Kernel Mora"
         44 -> "DevShell"
+        45 -> "Kali NetHunter"
         9 -> "Keamanan & Privasi"
         10 -> "Statistik Jaringan"
         else -> "Lainnya"
@@ -417,6 +418,7 @@ fun MoraApp() {
                         42 -> DownloadScreen()
                         43 -> MoraKernelScreen()
                         44 -> DevShellScreen()
+                        45 -> KaliScreen()
                         9 -> ActivityMonitorScreen(initialSection = "SECURITY")
                         10 -> ActivityMonitorScreen(initialSection = "NETWORK")
                     }

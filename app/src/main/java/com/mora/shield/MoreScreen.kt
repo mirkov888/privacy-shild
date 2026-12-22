@@ -63,6 +63,7 @@ fun MoreScreen(onSelect: (Int) -> Unit) {
             MoreEntry("Linux (chroot)", "Jalankan distro Linux (Debian/Ubuntu/Alpine/Arch) di HP ini lewat chroot + SSH/VNC", Icons.Filled.PlayArrow, 26),
             MoreEntry("Kernel Mora", "Status nyata Kernel Mora: stack protector, audio kernel, ZRAM, dan modul Shield/Optimize/Audio", Icons.Filled.Lock, 43),
             MoreEntry("DevShell", "Shell pengembang root: preset diagnostik kernel/ZRAM/modul/Shield/log + perintah manual", Icons.Filled.Build, 44),
+            MoreEntry("Kali NetHunter", "Rootfs Kali resmi Generic arm64 di chroot: install minimal/full, status tools nyata, preset + perintah manual", Icons.Filled.Lock, 45),
             MoreEntry("Kernel & Performa", "Tuning CPU/GPU/ZRAM/VM, refresh rate, dan profil Hemat/Seimbang/Performa", Icons.Filled.Build, 27),
             MoreEntry("Game Space", "Daftar game dengan mode Performa sekali ketuk", Icons.Filled.PlayArrow, 28),
             MoreEntry("Log Sistem", "Penampil logcat dan dmesg untuk diagnosis", Icons.Filled.List, 29),
