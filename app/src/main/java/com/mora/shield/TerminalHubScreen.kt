@@ -189,7 +189,7 @@ private fun LinuxTerminal() {
                 } else {
                     val r = "$TERM_BASE/$selId"
                     val inner = "export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root TERM=xterm; cd " +
-                        Root.quote(cwd) + " 2>/dev/null; " + cmd + "; echo __MORA_PWD__=\\$(pwd)"
+                        Root.quote(cwd) + " 2>/dev/null; " + cmd + "; echo __MORA_PWD__=\$(pwd)"
                     val p = ProcessBuilder("su", "-c", Root.chrootCmd(r, inner))
                         .redirectErrorStream(true).start()
                     proc = p
