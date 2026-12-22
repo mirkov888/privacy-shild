@@ -263,6 +263,7 @@ fun MoraApp() {
         40 -> "Pemutar Musik"
         41 -> "Server & Bot"
         42 -> "Pengunduh"
+        43 -> "Kernel Mora"
         9 -> "Keamanan & Privasi"
         10 -> "Statistik Jaringan"
         else -> "Lainnya"
@@ -413,6 +414,7 @@ fun MoraApp() {
                         40 -> MusicPlayerScreen()
                         41 -> ServerBotScreen()
                         42 -> DownloadScreen()
+                        43 -> MoraKernelScreen()
                         9 -> ActivityMonitorScreen(initialSection = "SECURITY")
                         10 -> ActivityMonitorScreen(initialSection = "NETWORK")
                     }
