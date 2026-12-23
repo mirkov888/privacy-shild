@@ -101,7 +101,7 @@ private fun ThemeSettingsCard() {
                 Column(Modifier.weight(1f)) {
                     Text("Pesut pink Mora", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "LCD oranye, monospace, maskot pesut pink, dan D-pad fisik untuk semua opsi: arah menyorot kontrol (bingkai hitam), OK memilih/mengubah, BACK kembali, tahan arah untuk gulir, kiri/kanan di tepi ganti tab. Dialog popup tetap diketuk. Mode, aksen, dan warna dinamis diabaikan selama Flipper aktif.",
+                        "LCD oranye, monospace, maskot pesut pink, dan D-pad fisik untuk semua opsi, sentuh opsi dimatikan: arah menyorot kontrol (bingkai hitam), OK memilih/mengubah, BACK kembali, tahan arah untuk gulir, kiri/kanan di tepi ganti tab, tombol berbunyi clicky + getar. Dialog popup tetap diketuk. Mode, aksen, dan warna dinamis diabaikan selama Flipper aktif.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

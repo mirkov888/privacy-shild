@@ -38,7 +38,9 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import android.view.SoundEffectConstants
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -116,7 +118,7 @@ fun FlipperDpadPanel(
                     description = "Kembali",
                     repeat = false,
                     onClick = onBack,
-                    modifier = Modifier.size(width = 92.dp, height = 52.dp),
+                    modifier = Modifier.size(width = 100.dp, height = 56.dp),
                     shape = RoundedCornerShape(26.dp),
                     idleColor = FlipperBlack
                 ) { pressed ->
@@ -142,7 +144,7 @@ private fun DpadCross(
     onRight: () -> Unit,
     onOk: () -> Unit
 ) {
-    val cell = 52.dp
+    val cell = 56.dp
     Column(
         Modifier.clip(RoundedCornerShape(28.dp))
             .background(FlipperBlack)
@@ -207,6 +209,7 @@ private fun PadButton(
     var pressed by remember { mutableStateOf(false) }
     val currentOnClick by rememberUpdatedState(onClick)
     val haptics = LocalHapticFeedback.current
+    val view = LocalView.current
     Box(
         modifier
             .clip(shape)
@@ -222,7 +225,9 @@ private fun PadButton(
                 detectTapGestures(
                     onPress = {
                         pressed = true
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        // Haptic tegas + suara clicky tombol fisik Flipper.
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        view.playSoundEffect(SoundEffectConstants.CLICK)
                         currentOnClick()
                         try {
                             if (repeat) {
@@ -247,6 +252,8 @@ private fun PadButton(
                             }
                         } finally {
                             pressed = false
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            view.playSoundEffect(SoundEffectConstants.CLICK)
                         }
                     }
                 )

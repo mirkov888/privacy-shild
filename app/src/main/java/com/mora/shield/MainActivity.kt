@@ -18,6 +18,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -64,6 +65,8 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.Color
@@ -235,7 +238,8 @@ fun MoraApp() {
     // (tombol, kartu, saklar, slider, chip, kolom teks). Atas/bawah/kiri/kanan
     // pindah sorotan secara spasial + auto-scroll; OK mengaktifkan kontrol
     // tersorot lewat key event DPAD_CENTER (sama seperti keyboard fisik);
-    // kiri/kanan di tepi layar ganti tab utama. Ketuk layar tetap jalan.
+    // kiri/kanan di tepi layar ganti tab utama. Sentuh opsi DIMATIKAN:
+    // hanya panel D-pad yang menerima sentuhan (dialog popup tetap diketuk).
     val flipper = ThemePrefs.style == ThemePrefs.STYLE_FLIPPER
     val focusManager = LocalFocusManager.current
     val hostView = LocalView.current
@@ -377,6 +381,7 @@ fun MoraApp() {
 
                 actions = {
                     IconButton(
+                        enabled = !flipper,
                         onClick = {
                             Store.refresh(Store.appCtx)
                         },
@@ -396,7 +401,7 @@ fun MoraApp() {
         bottomBar = {
             if (flipper) {
                 FlipperDpadPanel(
-                    label = pageTitle + "  |  arah: sorot opsi  OK: pilih  tahan: gulir cepat",
+                    label = pageTitle + "  |  sentuh opsi mati, pakai D-pad  OK: pilih",
                     onUp = { flipperMove(FocusDirection.Up) },
                     onDown = { flipperMove(FocusDirection.Down) },
                     onLeft = { flipperSide(-1) },
@@ -444,8 +449,9 @@ fun MoraApp() {
 
     ) { innerPadding ->
 
+        Box(Modifier.fillMaxSize().padding(innerPadding)) {
         Column(
-            modifier = Modifier.fillMaxSize().padding(innerPadding)
+            modifier = Modifier.fillMaxSize()
                 .onFocusChanged { flipperHasFocus = it.hasFocus }
         ) {
 
@@ -474,6 +480,22 @@ fun MoraApp() {
                     FlipperScreenContent(tab) { route -> selectedTab = route }
                 }
             }
+        }
+        if (flipper) {
+            // Kunci sentuh opsi: semua sentuhan di area konten ditelan di
+            // pass Initial sebelum sampai ke kontrol. Panel D-pad ada di
+            // bottomBar (di luar Box ini) jadi tetap bisa ditekan.
+            Box(
+                Modifier.matchParentSize().pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            awaitPointerEvent(PointerEventPass.Initial)
+                                .changes.forEach { it.consume() }
+                        }
+                    }
+                }
+            )
+        }
         }
     }
 

@@ -2,6 +2,7 @@ package com.mora.shield
 
 import android.content.Context
 import android.os.Build
+import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.FocusInteraction
 import androidx.compose.foundation.interaction.InteractionSource
@@ -22,8 +23,6 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -36,6 +35,10 @@ import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.node.DelegatableNode
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.invalidateDraw
+import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -202,12 +205,22 @@ private val FlipperShapes = Shapes(
  * terang saat tersorot D-pad, bukan hanya komponen UiKit. Tanpa ini
  * sorotan di banyak layar tidak terlihat dan D-pad terasa rusak.
  */
-private class FlipperIndication : androidx.compose.foundation.Indication {
-    @Composable
-    override fun rememberUpdatedInstance(interactionSource: InteractionSource): androidx.compose.foundation.IndicationInstance {
-        var focused by remember { mutableStateOf(false) }
-        var pressed by remember { mutableStateOf(false) }
-        LaunchedEffect(interactionSource) {
+private class FlipperIndication : IndicationNodeFactory {
+    override fun create(interactionSource: InteractionSource): DelegatableNode =
+        FlipperIndicationNode(interactionSource)
+
+    override fun equals(other: Any?): Boolean = other is FlipperIndication
+    override fun hashCode(): Int = FlipperIndication::class.hashCode()
+}
+
+private class FlipperIndicationNode(
+    private val interactionSource: InteractionSource
+) : Modifier.Node(), DrawModifierNode {
+    private var focused by mutableStateOf(false)
+    private var pressed by mutableStateOf(false)
+
+    override fun onAttach() {
+        coroutineScope.launch {
             interactionSource.interactions.collect { interaction ->
                 when (interaction) {
                     is FocusInteraction.Focus -> focused = true
@@ -216,34 +229,32 @@ private class FlipperIndication : androidx.compose.foundation.Indication {
                     is PressInteraction.Release -> pressed = false
                     is PressInteraction.Cancel -> pressed = false
                 }
+                invalidateDraw()
             }
         }
-        return remember {
-            object : androidx.compose.foundation.IndicationInstance {
-                override fun ContentDrawScope.drawIndication() {
-                    drawContent()
-                    if (pressed) {
-                        drawRoundRect(
-                            color = Color.Black.copy(alpha = 0.12f),
-                            cornerRadius = CornerRadius(10.dp.toPx())
-                        )
-                    }
-                    if (focused) {
-                        val stroke = 3.dp.toPx()
-                        drawRoundRect(
-                            color = Color(0xFFFFE3B3).copy(alpha = 0.55f),
-                            cornerRadius = CornerRadius(10.dp.toPx())
-                        )
-                        drawRoundRect(
-                            color = Color(0xFF111111),
-                            topLeft = Offset(stroke / 2, stroke / 2),
-                            size = Size(size.width - stroke, size.height - stroke),
-                            cornerRadius = CornerRadius(10.dp.toPx()),
-                            style = Stroke(stroke)
-                        )
-                    }
-                }
-            }
+    }
+
+    override fun ContentDrawScope.draw() {
+        drawContent()
+        if (pressed) {
+            drawRoundRect(
+                color = Color.Black.copy(alpha = 0.12f),
+                cornerRadius = CornerRadius(10.dp.toPx())
+            )
+        }
+        if (focused) {
+            val stroke = 3.dp.toPx()
+            drawRoundRect(
+                color = Color(0xFFFFE3B3).copy(alpha = 0.55f),
+                cornerRadius = CornerRadius(10.dp.toPx())
+            )
+            drawRoundRect(
+                color = Color(0xFF111111),
+                topLeft = Offset(stroke / 2, stroke / 2),
+                size = Size(size.width - stroke, size.height - stroke),
+                cornerRadius = CornerRadius(10.dp.toPx()),
+                style = Stroke(stroke)
+            )
         }
     }
 }
