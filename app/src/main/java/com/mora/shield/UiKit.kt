@@ -43,6 +43,7 @@ fun MoraCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
     accent: Boolean = false,
+    selected: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val base = modifier.fillMaxWidth()
@@ -51,6 +52,8 @@ fun MoraCard(
     val flipper = ThemePrefs.style == ThemePrefs.STYLE_FLIPPER
     val colors = CardDefaults.cardColors(
         containerColor = when {
+            // Sorotan kursor D-pad Flipper: hitam, teks oranye (di NavRow).
+            flipper && selected -> Color(0xFF111111)
             flipper && accent -> Color(0xFFFF8A00)
             flipper -> Color(0xFFFFC978)
             accent -> MaterialTheme.colorScheme.primaryContainer
@@ -59,7 +62,7 @@ fun MoraCard(
         }
     )
     val border = when {
-        flipper -> BorderStroke(if (accent) 2.dp else 1.dp, Color(0xFF111111))
+        flipper -> BorderStroke(if (accent || selected) 2.dp else 1.dp, Color(0xFF111111))
         glass -> BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f))
         else -> null
     }
@@ -172,23 +175,35 @@ fun StatusChip(text: String, container: Color = MaterialTheme.colorScheme.primar
 
 /** Baris daftar yang bisa diklik: ikon, judul, subjudul, chevron. */
 @Composable
-fun NavRow(icon: ImageVector, title: String, subtitle: String, locked: Boolean = false, onClick: () -> Unit) {
-    MoraCard(onClick = onClick) {
+fun NavRow(icon: ImageVector, title: String, subtitle: String, locked: Boolean = false, selected: Boolean = false, onClick: () -> Unit) {
+    val flipperSelected = selected && ThemePrefs.style == ThemePrefs.STYLE_FLIPPER
+    val mainColor = if (flipperSelected) Color(0xFFFFB84D) else Color.Unspecified
+    val subColor = if (flipperSelected) Color(0xFFFFC978) else MaterialTheme.colorScheme.onSurfaceVariant
+    MoraCard(onClick = onClick, selected = selected) {
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
+            Icon(
+                icon, contentDescription = null,
+                tint = if (flipperSelected) Color(0xFFFFB84D) else MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(28.dp)
+            )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                Text(
+                    (if (flipperSelected) "> " else "") + title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = mainColor
+                )
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = subColor, maxLines = 2)
             }
             if (locked) {
                 Icon(Icons.Filled.Lock, contentDescription = "Terkunci — modul tidak terpasang",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
+                    tint = subColor, modifier = Modifier.size(22.dp))
             } else {
-                Icon(Icons.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(Icons.Filled.KeyboardArrowRight, contentDescription = null, tint = subColor)
             }
         }
     }

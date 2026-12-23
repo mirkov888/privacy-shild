@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBox
 import androidx.compose.material.icons.filled.Add
@@ -34,11 +36,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
-private data class MoreEntry(val title: String, val subtitle: String, val icon: ImageVector, val route: Int)
+internal data class MoreEntry(val title: String, val subtitle: String, val icon: ImageVector, val route: Int)
 
-@Composable
-fun MoreScreen(onSelect: (Int) -> Unit) {
-    val groups = listOf(
+/** Grup menu "Lainnya"; dipakai juga D-pad Flipper untuk urutan kursor. */
+internal val MoreGroups: List<Pair<String, List<MoreEntry>>> = listOf(
         "Jaringan" to listOf(
             MoreEntry("Statistik Jaringan", "Riwayat penggunaan data total dan per aplikasi", Icons.Filled.DateRange, 10),
             MoreEntry("Jaringan & WiFi", "Kecepatan real-time, info koneksi WiFi/Ethernet, dan pengaturan WiFi", Icons.Filled.Share, 17)
@@ -89,7 +90,27 @@ fun MoreScreen(onSelect: (Int) -> Unit) {
             MoreEntry("Pengaturan", "Preferensi aplikasi, keamanan, dan konfigurasi modul", Icons.Filled.Settings, 4)
         )
     )
+
+@Composable
+fun MoreScreen(onSelect: (Int) -> Unit, flipperCursor: Int = -1) {
+    val groups = MoreGroups
+    val listState = rememberLazyListState()
+    // Indeks item LazyColumn untuk tiap entri datar (header intro + header grup).
+    val lazyIndexOfEntry = buildList {
+        var lazy = 1
+        groups.forEach { (_, entries) ->
+            lazy += 1
+            entries.forEach { add(lazy); lazy += 1 }
+        }
+    }
+    LaunchedEffect(flipperCursor) {
+        if (flipperCursor in lazyIndexOfEntry.indices) {
+            listState.animateScrollToItem(lazyIndexOfEntry[flipperCursor])
+        }
+    }
+    val flatEntries = groups.flatMap { it.second }
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -103,9 +124,11 @@ fun MoreScreen(onSelect: (Int) -> Unit) {
         groups.forEach { (groupTitle, entries) ->
             item(key = "header-$groupTitle") { SectionHeader(groupTitle) }
             items(entries, key = { it.route }) { entry ->
+                val index = flatEntries.indexOfFirst { it.route == entry.route }
                 NavRow(
                     entry.icon, entry.title, entry.subtitle,
-                    locked = (entry.route == 11 && !Store.installed) || (entry.route == 19 && !Store.audioInstalled)
+                    locked = (entry.route == 11 && !Store.installed) || (entry.route == 19 && !Store.audioInstalled),
+                    selected = index == flipperCursor
                 ) { onSelect(entry.route) }
             }
         }

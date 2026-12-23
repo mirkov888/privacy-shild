@@ -223,6 +223,31 @@ fun MoraApp() {
     }
 
     val navItems = listOf("Beranda" to 0, "Monitor" to 1, "Aplikasi" to 2, "Terminal" to 34, "Lainnya" to 3)
+
+    // D-pad Flipper: kursor sorotan menu "Lainnya" (39 entri), OK membuka.
+    val flipper = ThemePrefs.style == ThemePrefs.STYLE_FLIPPER
+    val menuEntries = MoreGroups.flatMap { it.second }
+    var flipperCursor by rememberSaveable { mutableIntStateOf(0) }
+    fun flipperMove(delta: Int) {
+        if (selectedTab != 3) selectedTab = 3
+        flipperCursor = (flipperCursor + delta + menuEntries.size) % menuEntries.size
+    }
+    fun flipperCycleTab(delta: Int) {
+        val current = navItems.indexOfFirst { it.second == selectedTab }.let { if (it < 0) navItems.lastIndex else it }
+        selectedTab = navItems[(current + delta + navItems.size) % navItems.size].second
+    }
+    fun flipperOk() {
+        if (selectedTab == 3) selectedTab = menuEntries[flipperCursor.coerceIn(0, menuEntries.lastIndex)].route
+        else selectedTab = 3
+    }
+    fun flipperBack() {
+        selectedTab = when {
+            selectedTab == 36 -> 35
+            selectedTab >= 4 && selectedTab != 34 -> 3
+            selectedTab != 0 -> 0
+            else -> 0
+        }
+    }
     val pageTitle = when (selectedTab) {
         0 -> "Beranda"
         1 -> "Monitor"
@@ -321,7 +346,21 @@ fun MoraApp() {
         // ================= BOTTOM NAVIGATION =================
 
         bottomBar = {
-            NavigationBar(
+            if (flipper) {
+                FlipperDpadPanel(
+                    label = when {
+                        selectedTab == 3 -> "MENU > " + menuEntries[flipperCursor.coerceIn(0, menuEntries.lastIndex)].title
+                        selectedTab >= 4 && selectedTab != 34 -> "BACK kembali  |  OK menu  |  kiri/kanan tab"
+                        else -> "atas/bawah menu  |  OK buka  |  kiri/kanan tab"
+                    },
+                    onUp = { flipperMove(-1) },
+                    onDown = { flipperMove(1) },
+                    onLeft = { flipperCycleTab(-1) },
+                    onRight = { flipperCycleTab(1) },
+                    onOk = { flipperOk() },
+                    onBack = { flipperBack() }
+                )
+            } else NavigationBar(
                 containerColor = MaterialTheme.colorScheme.surface,
                 tonalElevation = 6.dp
             ) {
@@ -384,7 +423,14 @@ fun MoraApp() {
                         0 -> HomeScreen()
                         1 -> ActivityMonitorScreen()
                         2 -> AppsScreen()
-                        3 -> MoreScreen(onSelect = { selectedTab = it })
+                        3 -> MoreScreen(
+                            onSelect = { route ->
+                                val index = menuEntries.indexOfFirst { it.route == route }
+                                if (index >= 0) flipperCursor = index
+                                selectedTab = route
+                            },
+                            flipperCursor = if (flipper) flipperCursor else -1
+                        )
                         4 -> SettingsScreen()
                         5 -> MoraCoreScreen()
                         6 -> ToolsScreen()

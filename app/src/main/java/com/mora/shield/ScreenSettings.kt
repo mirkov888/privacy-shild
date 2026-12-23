@@ -101,7 +101,7 @@ private fun ThemeSettingsCard() {
                 Column(Modifier.weight(1f)) {
                     Text("Pesut pink Mora", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "LCD oranye, monospace, dan scanline. Mode, aksen, dan warna dinamis diabaikan selama Flipper aktif.",
+                        "LCD oranye, monospace, scanline, dan D-pad fisik: atas/bawah pilih menu, OK buka, BACK kembali, kiri/kanan ganti tab. Mode, aksen, dan warna dinamis diabaikan selama Flipper aktif.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
