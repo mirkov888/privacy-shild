@@ -83,7 +83,7 @@ private fun ThemeSettingsCard() {
         }
         Text("Gaya tampilan", style = MaterialTheme.typography.labelLarge)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(ThemePrefs.STYLE_STANDARD to "Standar", ThemePrefs.STYLE_GLASS to "Liquid Glass")
+            listOf(ThemePrefs.STYLE_STANDARD to "Standar", ThemePrefs.STYLE_GLASS to "Liquid Glass", ThemePrefs.STYLE_FLIPPER to "Flipper")
                 .forEach { (style, label) ->
                     FilterChip(
                         selected = ThemePrefs.style == style,
@@ -94,6 +94,19 @@ private fun ThemeSettingsCard() {
                         label = { Text(label) }
                     )
                 }
+        }
+        if (ThemePrefs.style == ThemePrefs.STYLE_FLIPPER) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                FlipperMascot(Modifier.size(72.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Pesut pink Mora", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "LCD oranye, monospace, dan scanline. Mode, aksen, dan warna dinamis diabaikan selama Flipper aktif.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
         }
         Text("Warna aksen", style = MaterialTheme.typography.labelLarge)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

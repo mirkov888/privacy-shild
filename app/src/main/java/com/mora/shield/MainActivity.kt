@@ -20,6 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.verticalScroll
 
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -278,6 +279,11 @@ fun MoraApp() {
 
         topBar = {
             TopAppBar(
+                navigationIcon = {
+                    if (ThemePrefs.style == ThemePrefs.STYLE_FLIPPER) {
+                        FlipperMascot(Modifier.size(52.dp).padding(start = 8.dp))
+                    }
+                },
 
                 // Pada sub-layar (>= 4) judul dikosongkan agar PageIntro menjadi satu-satunya judul.
                 title = {

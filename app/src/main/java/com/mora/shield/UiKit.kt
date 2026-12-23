@@ -46,14 +46,23 @@ fun MoraCard(
     content: @Composable () -> Unit
 ) {
     val base = modifier.fillMaxWidth()
-    val shape = RoundedCornerShape(20.dp)
+    val shape = MaterialTheme.shapes.medium
     val glass = ThemePrefs.style == ThemePrefs.STYLE_GLASS
+    val flipper = ThemePrefs.style == ThemePrefs.STYLE_FLIPPER
     val colors = CardDefaults.cardColors(
-        containerColor = if (accent) MaterialTheme.colorScheme.primaryContainer
-        else if (glass) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+        containerColor = when {
+            flipper && accent -> Color(0xFFFF8A00)
+            flipper -> Color(0xFFFFC978)
+            accent -> MaterialTheme.colorScheme.primaryContainer
+            glass -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+            else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+        }
     )
-    val border = if (glass) BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f)) else null
+    val border = when {
+        flipper -> BorderStroke(if (accent) 2.dp else 1.dp, Color(0xFF111111))
+        glass -> BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f))
+        else -> null
+    }
     if (onClick != null) {
         // Card(onClick) memberi role Button agar TalkBack mengumumkan kartu sebagai tombol.
         Card(onClick = onClick, modifier = base, shape = shape, colors = colors, border = border) {

@@ -61,8 +61,13 @@ fun SectionCard(
     var open by remember { mutableStateOf(startOpen || !collapsible) }
     Card(
         modifier = Modifier.fillMaxWidth().animateContentSize(animationSpec = tween(220)),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)),
-        shape = RoundedCornerShape(20.dp)
+        colors = CardDefaults.cardColors(
+            containerColor = if (ThemePrefs.style == ThemePrefs.STYLE_FLIPPER) Color(0xFFFFC978)
+            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+        ),
+        shape = MaterialTheme.shapes.medium,
+        border = if (ThemePrefs.style == ThemePrefs.STYLE_FLIPPER)
+            androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF111111)) else null
     ) {
         Column(Modifier.padding(vertical = 16.dp)) {
             Row(

@@ -2,9 +2,12 @@ package com.mora.shield
 
 import android.content.Context
 import android.os.Build
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -19,6 +22,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -94,6 +99,40 @@ private val LightColors = lightColorScheme(
     onErrorContainer = Color(0xFF410002)
 )
 
+/** Tema Flipper: bodi oranye, LCD oranye muda, teks hitam, pilihan hitam-oranye. */
+private val FlipperColors = lightColorScheme(
+    primary = Color(0xFF111111),
+    onPrimary = Color(0xFFFF9E1B),
+    primaryContainer = Color(0xFF111111),
+    onPrimaryContainer = Color(0xFFFF9E1B),
+    secondary = Color(0xFF111111),
+    onSecondary = Color(0xFFFFB84D),
+    secondaryContainer = Color(0xFFFFC978),
+    onSecondaryContainer = Color(0xFF111111),
+    tertiary = Color(0xFF111111),
+    onTertiary = Color(0xFFFFB84D),
+    tertiaryContainer = Color(0xFFFF9E1B),
+    onTertiaryContainer = Color(0xFF111111),
+    background = Color(0xFFFFB84D),
+    onBackground = Color(0xFF111111),
+    surface = Color(0xFFFFB84D),
+    onSurface = Color(0xFF111111),
+    surfaceVariant = Color(0xFFFFC978),
+    onSurfaceVariant = Color(0xFF3A2400),
+    surfaceTint = Color(0xFF111111),
+    surfaceContainerLowest = Color(0xFFFFD08A),
+    surfaceContainerLow = Color(0xFFFFC978),
+    surfaceContainer = Color(0xFFFFC978),
+    surfaceContainerHigh = Color(0xFFFFBE66),
+    surfaceContainerHighest = Color(0xFFFFB84D),
+    outline = Color(0xFF111111),
+    outlineVariant = Color(0xFF8A5200),
+    error = Color(0xFF7A1000),
+    onError = Color(0xFFFFD9C2),
+    errorContainer = Color(0xFFFFC4A3),
+    onErrorContainer = Color(0xFF4A0A00)
+)
+
 /** Skala huruf bersama agar semua layar konsisten. */
 private val MoraTypography = Typography(
     headlineLarge = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.Bold, fontSize = 30.sp, lineHeight = 36.sp),
@@ -119,6 +158,34 @@ private val MoraShapes = Shapes(
     extraLarge = RoundedCornerShape(28.dp)
 )
 
+private fun Typography.withFontFamily(family: FontFamily): Typography = Typography(
+    displayLarge = displayLarge.copy(fontFamily = family),
+    displayMedium = displayMedium.copy(fontFamily = family),
+    displaySmall = displaySmall.copy(fontFamily = family),
+    headlineLarge = headlineLarge.copy(fontFamily = family),
+    headlineMedium = headlineMedium.copy(fontFamily = family),
+    headlineSmall = headlineSmall.copy(fontFamily = family),
+    titleLarge = titleLarge.copy(fontFamily = family),
+    titleMedium = titleMedium.copy(fontFamily = family),
+    titleSmall = titleSmall.copy(fontFamily = family),
+    bodyLarge = bodyLarge.copy(fontFamily = family),
+    bodyMedium = bodyMedium.copy(fontFamily = family),
+    bodySmall = bodySmall.copy(fontFamily = family),
+    labelLarge = labelLarge.copy(fontFamily = family),
+    labelMedium = labelMedium.copy(fontFamily = family),
+    labelSmall = labelSmall.copy(fontFamily = family)
+)
+
+private val FlipperTypography = MoraTypography.withFontFamily(FontFamily.Monospace)
+
+private val FlipperShapes = Shapes(
+    extraSmall = RoundedCornerShape(4.dp),
+    small = RoundedCornerShape(6.dp),
+    medium = RoundedCornerShape(8.dp),
+    large = RoundedCornerShape(10.dp),
+    extraLarge = RoundedCornerShape(12.dp)
+)
+
 @Composable
 fun MoraTheme(content: @Composable () -> Unit) {
     val context = LocalContext.current
@@ -128,7 +195,10 @@ fun MoraTheme(content: @Composable () -> Unit) {
         ThemePrefs.MODE_DARK -> true
         else -> isSystemInDarkTheme()
     }
-    val scheme = if (ThemePrefs.dynamicColor && Build.VERSION.SDK_INT >= 31) {
+    val flipper = ThemePrefs.style == ThemePrefs.STYLE_FLIPPER
+    val scheme = if (flipper) {
+        FlipperColors
+    } else if (ThemePrefs.dynamicColor && Build.VERSION.SDK_INT >= 31) {
         if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     } else {
         val base = if (dark) DarkColors else LightColors
@@ -151,7 +221,7 @@ fun MoraTheme(content: @Composable () -> Unit) {
             )
         }
     }
-    val glass = ThemePrefs.style == ThemePrefs.STYLE_GLASS
+    val glass = !flipper && ThemePrefs.style == ThemePrefs.STYLE_GLASS
     val finalScheme = if (glass) {
         if (dark) scheme.copy(
             background = Color.Transparent,
@@ -167,8 +237,31 @@ fun MoraTheme(content: @Composable () -> Unit) {
             surfaceContainerHigh = Color.White.copy(alpha = 0.65f)
         )
     } else scheme
-    MaterialTheme(colorScheme = finalScheme, typography = MoraTypography, shapes = MoraShapes) {
-        if (glass) {
+    MaterialTheme(
+        colorScheme = finalScheme,
+        typography = if (flipper) FlipperTypography else MoraTypography,
+        shapes = if (flipper) FlipperShapes else MoraShapes
+    ) {
+        if (flipper) {
+            Box(Modifier.fillMaxSize().background(Color(0xFFFF8A00)).padding(10.dp)) {
+                Box(
+                    Modifier.fillMaxSize()
+                        .clip(RoundedCornerShape(18.dp))
+                        .border(2.dp, Color(0xFF111111), RoundedCornerShape(18.dp))
+                        .background(Color(0xFFFFB84D))
+                ) {
+                    content()
+                    Canvas(Modifier.fillMaxSize()) {
+                        val step = 4.dp.toPx()
+                        var y = step
+                        while (y < size.height) {
+                            drawLine(Color.Black.copy(alpha = 0.05f), Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
+                            y += step
+                        }
+                    }
+                }
+            }
+        } else if (glass) {
             val gradient = if (dark) Brush.verticalGradient(
                 listOf(Color(0xFF0B100E), Color(0xFF14301F), Color(0xFF0B100E))
             ) else Brush.verticalGradient(
@@ -188,6 +281,7 @@ object ThemePrefs {
     const val MODE_DARK = 2
     const val STYLE_STANDARD = 0
     const val STYLE_GLASS = 1
+    const val STYLE_FLIPPER = 2
 
     var mode by mutableStateOf(MODE_SYSTEM)
     var accent by mutableStateOf(0)
@@ -201,7 +295,7 @@ object ThemePrefs {
         val p = ctx.getSharedPreferences("mora_theme", Context.MODE_PRIVATE)
         mode = p.getInt("mode", MODE_SYSTEM)
         accent = p.getInt("accent", 0)
-        style = p.getInt("style", STYLE_STANDARD)
+        style = p.getInt("style", STYLE_STANDARD).coerceIn(STYLE_STANDARD, STYLE_FLIPPER)
         dynamicColor = p.getBoolean("dynamic", false)
     }
 
