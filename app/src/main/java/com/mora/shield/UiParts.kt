@@ -7,6 +7,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,6 +42,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -125,6 +128,25 @@ fun RowText(title: String, sub: String?, modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * Sorotan fokus D-pad Flipper untuk baris opsi: latar terang + bingkai hitam
+ * tebal saat tersorot. Di tema lain tidak mengubah tampilan.
+ */
+@Composable
+fun Modifier.flipperFocusHighlight(): Modifier {
+    var focused by remember { mutableStateOf(false) }
+    val flipper = ThemePrefs.style == ThemePrefs.STYLE_FLIPPER
+    return this
+        .onFocusChanged { focused = it.isFocused }
+        .then(
+            if (flipper && focused) Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .background(Color(0xFFFFE3B3))
+                .border(2.dp, Color(0xFF111111), RoundedCornerShape(10.dp))
+            else Modifier
+        )
+}
+
 /** Saklar yang terhubung langsung ke kunci konfigurasi modul. */
 @Composable
 fun SwitchRow(
@@ -133,17 +155,23 @@ fun SwitchRow(
 ) {
     val on = Store.cfg.on(key)
     var ask by remember { mutableStateOf(false) }
+    val canToggle = enabled && Store.installed
+    fun toggle() {
+        if (!canToggle) return
+        val v = !on
+        if (v && confirmOn != null) ask = true else Store.set(key, if (v) "1" else "0")
+    }
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        Modifier.fillMaxWidth().flipperFocusHighlight()
+            .clickable(enabled = canToggle) { toggle() }
+            .heightIn(min = 48.dp).padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         RowText(title, sub, Modifier.weight(1f))
         Spacer(Modifier.width(12.dp))
         Switch(
-            checked = on, enabled = enabled && Store.installed,
-            onCheckedChange = { v ->
-                if (v && confirmOn != null) ask = true else Store.set(key, if (v) "1" else "0")
-            }
+            checked = on, enabled = canToggle, onCheckedChange = null,
+            modifier = Modifier.focusProperties { canFocus = false }
         )
     }
     if (ask) {
@@ -166,7 +194,11 @@ fun DryRow(key: String, what: String) {
     val dry = Store.cfg.dry(key)
     var ask by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        Modifier.fillMaxWidth().flipperFocusHighlight()
+            .clickable(enabled = Store.installed) {
+                if (dry) ask = true else Store.set(key, "1")
+            }
+            .heightIn(min = 48.dp).padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         RowText(
@@ -176,9 +208,10 @@ fun DryRow(key: String, what: String) {
             Modifier.weight(1f)
         )
         Spacer(Modifier.width(12.dp))
-        Switch(checked = dry, enabled = Store.installed, onCheckedChange = { v ->
-            if (v) Store.set(key, "1") else ask = true
-        })
+        Switch(
+            checked = dry, enabled = Store.installed, onCheckedChange = null,
+            modifier = Modifier.focusProperties { canFocus = false }
+        )
     }
     if (ask) {
         AlertDialog(
@@ -386,9 +419,9 @@ fun Donut(values: IntArray, colors: List<Color>, modifier: Modifier = Modifier) 
 
 // ---------------------------------------------------------------- Util
 
-fun Modifier.clickableRow(onClick: () -> Unit): Modifier = this.then(
-    Modifier.clickable(onClick = onClick)
-)
+@Composable
+fun Modifier.clickableRow(onClick: () -> Unit): Modifier =
+    this.flipperFocusHighlight().then(Modifier.clickable(onClick = onClick))
 
 fun typeName(t: String): String = when (t) {
     "MIC" -> "Mikrofon"

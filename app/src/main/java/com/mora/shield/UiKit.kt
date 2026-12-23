@@ -23,6 +23,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -46,13 +51,16 @@ fun MoraCard(
     selected: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    val base = modifier.fillMaxWidth()
+    var focused by remember { mutableStateOf(false) }
+    val base = modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }
     val shape = MaterialTheme.shapes.medium
     val glass = ThemePrefs.style == ThemePrefs.STYLE_GLASS
     val flipper = ThemePrefs.style == ThemePrefs.STYLE_FLIPPER
+    val flipperFocused = flipper && focused && onClick != null
     val colors = CardDefaults.cardColors(
         containerColor = when {
             // Sorotan kursor D-pad Flipper: hitam, teks oranye (di NavRow).
+            flipperFocused -> Color(0xFFFFE3B3)
             flipper && selected -> Color(0xFF111111)
             flipper && accent -> Color(0xFFFF8A00)
             flipper -> Color(0xFFFFC978)
@@ -62,7 +70,7 @@ fun MoraCard(
         }
     )
     val border = when {
-        flipper -> BorderStroke(if (accent || selected) 2.dp else 1.dp, Color(0xFF111111))
+        flipper -> BorderStroke(if (flipperFocused) 3.dp else if (accent || selected) 2.dp else 1.dp, Color(0xFF111111))
         glass -> BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f))
         else -> null
     }

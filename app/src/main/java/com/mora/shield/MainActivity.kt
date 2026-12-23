@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.view.KeyEvent
 
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -58,6 +59,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -224,21 +228,43 @@ fun MoraApp() {
 
     val navItems = listOf("Beranda" to 0, "Monitor" to 1, "Aplikasi" to 2, "Terminal" to 34, "Lainnya" to 3)
 
-    // D-pad Flipper: kursor sorotan menu "Lainnya" (39 entri), OK membuka.
+    // D-pad Flipper: navigasi fokus Compose ke SEMUA kontrol di layar aktif
+    // (tombol, kartu, saklar, slider, chip, kolom teks). Atas/bawah/kiri/kanan
+    // pindah sorotan secara spasial + auto-scroll; OK mengaktifkan kontrol
+    // tersorot lewat key event DPAD_CENTER (sama seperti keyboard fisik);
+    // kiri/kanan di tepi layar ganti tab utama. Ketuk layar tetap jalan.
     val flipper = ThemePrefs.style == ThemePrefs.STYLE_FLIPPER
-    val menuEntries = MoreGroups.flatMap { it.second }
-    var flipperCursor by rememberSaveable { mutableIntStateOf(0) }
-    fun flipperMove(delta: Int) {
-        if (selectedTab != 3) selectedTab = 3
-        flipperCursor = (flipperCursor + delta + menuEntries.size) % menuEntries.size
-    }
+    val focusManager = LocalFocusManager.current
+    val hostView = LocalView.current
     fun flipperCycleTab(delta: Int) {
         val current = navItems.indexOfFirst { it.second == selectedTab }.let { if (it < 0) navItems.lastIndex else it }
         selectedTab = navItems[(current + delta + navItems.size) % navItems.size].second
     }
+    fun flipperMove(direction: FocusDirection) {
+        if (!focusManager.moveFocus(direction)) {
+            // Tepi atas/bawah: putar ke kontrol pertama/terakhir.
+            focusManager.moveFocus(
+                if (direction == FocusDirection.Up) FocusDirection.Previous else FocusDirection.Next
+            )
+        }
+    }
+    fun flipperSide(delta: Int) {
+        val moved = focusManager.moveFocus(
+            if (delta < 0) FocusDirection.Left else FocusDirection.Right
+        )
+        if (!moved) flipperCycleTab(delta)
+    }
     fun flipperOk() {
-        if (selectedTab == 3) selectedTab = menuEntries[flipperCursor.coerceIn(0, menuEntries.lastIndex)].route
-        else selectedTab = 3
+        // Tanpa sorotan: sorot kontrol pertama dulu, OK berikutnya mengaktifkan.
+        if (!hostView.hasFocus() || hostView.findFocus() == null) {
+            focusManager.moveFocus(FocusDirection.Next)
+        }
+        hostView.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
+        hostView.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER))
+    }
+    // Layar berganti: lepas sorotan lama agar D-pad mulai bersih dari atas.
+    LaunchedEffect(selectedTab, flipper) {
+        if (flipper) focusManager.clearFocus(force = true)
     }
     fun flipperBack() {
         selectedTab = when {
@@ -348,15 +374,11 @@ fun MoraApp() {
         bottomBar = {
             if (flipper) {
                 FlipperDpadPanel(
-                    label = when {
-                        selectedTab == 3 -> "MENU > " + menuEntries[flipperCursor.coerceIn(0, menuEntries.lastIndex)].title
-                        selectedTab >= 4 && selectedTab != 34 -> "BACK kembali  |  OK menu  |  kiri/kanan tab"
-                        else -> "atas/bawah menu  |  OK buka  |  kiri/kanan tab"
-                    },
-                    onUp = { flipperMove(-1) },
-                    onDown = { flipperMove(1) },
-                    onLeft = { flipperCycleTab(-1) },
-                    onRight = { flipperCycleTab(1) },
+                    label = pageTitle + "  |  arah: sorot opsi  OK: pilih  tahan: gulir cepat",
+                    onUp = { flipperMove(FocusDirection.Up) },
+                    onDown = { flipperMove(FocusDirection.Down) },
+                    onLeft = { flipperSide(-1) },
+                    onRight = { flipperSide(1) },
                     onOk = { flipperOk() },
                     onBack = { flipperBack() }
                 )
@@ -415,7 +437,7 @@ fun MoraApp() {
 
             Crossfade(
                 targetState = selectedTab,
-                animationSpec = tween(durationMillis = 220),
+                animationSpec = tween(durationMillis = if (flipper) 120 else 220),
                 label = "mora-screen-transition"
             ) { tab ->
                 screenStateHolder.SaveableStateProvider(key = tab) {
@@ -423,14 +445,7 @@ fun MoraApp() {
                         0 -> HomeScreen()
                         1 -> ActivityMonitorScreen()
                         2 -> AppsScreen()
-                        3 -> MoreScreen(
-                            onSelect = { route ->
-                                val index = menuEntries.indexOfFirst { it.route == route }
-                                if (index >= 0) flipperCursor = index
-                                selectedTab = route
-                            },
-                            flipperCursor = if (flipper) flipperCursor else -1
-                        )
+                        3 -> MoreScreen(onSelect = { route -> selectedTab = route })
                         4 -> SettingsScreen()
                         5 -> MoraCoreScreen()
                         6 -> ToolsScreen()
