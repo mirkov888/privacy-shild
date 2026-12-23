@@ -8,7 +8,6 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
-import android.view.KeyEvent
 
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -18,7 +17,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -61,13 +59,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusDirection
-import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -206,7 +197,8 @@ fun MoraApp() {
     }
 
     // Sub-layar (indeks >= 4, selain tab Terminal 34) dibuka dari "Lainnya" (3): Back kembali ke sana, bukan keluar aplikasi.
-    BackHandler(enabled = selectedTab >= 4 && selectedTab != 34) { selectedTab = if (selectedTab == 36) 35 else 3 }
+    val flipper = ThemePrefs.style == ThemePrefs.STYLE_FLIPPER
+    BackHandler(enabled = !flipper && selectedTab >= 4 && selectedTab != 34) { selectedTab = if (selectedTab == 36) 35 else 3 }
 
     // Navigasi programatik (mis. tombol "Jelaskan AI" dari Terminal).
     LaunchedEffect(Store.requestedTab) {
@@ -225,8 +217,8 @@ fun MoraApp() {
     val message = Store.message
 
     // Menampilkan pesan aplikasi
-    LaunchedEffect(message) {
-        if (message != null) {
+    LaunchedEffect(message, flipper) {
+        if (message != null && !flipper) {
             snackbarHostState.showSnackbar(message)
             Store.message = null
         }
@@ -234,71 +226,6 @@ fun MoraApp() {
 
     val navItems = listOf("Beranda" to 0, "Monitor" to 1, "Aplikasi" to 2, "Terminal" to 34, "Lainnya" to 3)
 
-    // D-pad Flipper: navigasi fokus Compose ke SEMUA kontrol di layar aktif
-    // (tombol, kartu, saklar, slider, chip, kolom teks). Atas/bawah/kiri/kanan
-    // pindah sorotan secara spasial + auto-scroll; OK mengaktifkan kontrol
-    // tersorot lewat key event DPAD_CENTER (sama seperti keyboard fisik);
-    // kiri/kanan di tepi layar ganti tab utama. Sentuh opsi DIMATIKAN:
-    // hanya panel D-pad yang menerima sentuhan (dialog popup tetap diketuk).
-    val flipper = ThemePrefs.style == ThemePrefs.STYLE_FLIPPER
-    val focusManager = LocalFocusManager.current
-    val hostView = LocalView.current
-    fun flipperCycleTab(delta: Int) {
-        val current = navItems.indexOfFirst { it.second == selectedTab }.let { if (it < 0) navItems.lastIndex else it }
-        selectedTab = navItems[(current + delta + navItems.size) % navItems.size].second
-    }
-    // Ada kontrol yang sedang tersorot di area konten? Dilacak dari
-    // onFocusChanged konten, bukan View.hasFocus yang selalu true.
-    var flipperHasFocus by remember { mutableStateOf(false) }
-    fun flipperMove(direction: FocusDirection) {
-        if (!flipperHasFocus) {
-            // Belum ada sorotan: bawah/kiri/kanan ke kontrol pertama,
-            // atas ke kontrol terakhir. Jangan langsung ganti tab.
-            focusManager.moveFocus(
-                if (direction == FocusDirection.Up) FocusDirection.Previous else FocusDirection.Next
-            )
-            return
-        }
-        if (!focusManager.moveFocus(direction)) {
-            // Tepi atas/bawah: putar ke kontrol pertama/terakhir.
-            focusManager.moveFocus(
-                if (direction == FocusDirection.Up) FocusDirection.Previous else FocusDirection.Next
-            )
-        }
-    }
-    fun flipperSide(delta: Int) {
-        if (!flipperHasFocus) {
-            focusManager.moveFocus(FocusDirection.Next)
-            return
-        }
-        val moved = focusManager.moveFocus(
-            if (delta < 0) FocusDirection.Left else FocusDirection.Right
-        )
-        if (!moved) flipperCycleTab(delta)
-    }
-    fun flipperOk() {
-        if (!flipperHasFocus) {
-            // OK pertama hanya menyorot, tidak mengaktifkan apa pun.
-            focusManager.moveFocus(FocusDirection.Next)
-            return
-        }
-        val target = hostView.findFocus() ?: hostView
-        val now = android.os.SystemClock.uptimeMillis()
-        target.dispatchKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, 0))
-        target.dispatchKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER, 0))
-    }
-    // Layar berganti: lepas sorotan lama agar D-pad mulai bersih dari atas.
-    LaunchedEffect(selectedTab, flipper) {
-        if (flipper) focusManager.clearFocus(force = true)
-    }
-    fun flipperBack() {
-        selectedTab = when {
-            selectedTab == 36 -> 35
-            selectedTab >= 4 && selectedTab != 34 -> 3
-            selectedTab != 0 -> 0
-            else -> 0
-        }
-    }
     val pageTitle = when (selectedTab) {
         0 -> "Beranda"
         1 -> "Monitor"
@@ -349,156 +276,6 @@ fun MoraApp() {
     }
     val icons = listOf(Icons.Filled.Home, Icons.Filled.Notifications, Icons.Filled.List, TerminalIcon, Icons.Filled.BuildIcon)
 
-    Scaffold(
-
-        // ================= TOP BAR =================
-
-        topBar = {
-            TopAppBar(
-                navigationIcon = {
-                    if (ThemePrefs.style == ThemePrefs.STYLE_FLIPPER) {
-                        FlipperMascot(Modifier.size(52.dp).padding(start = 8.dp))
-                    }
-                },
-
-                // Pada sub-layar (>= 4) judul dikosongkan agar PageIntro menjadi satu-satunya judul.
-                title = {
-                    if (selectedTab < 4 || flipper) {
-                        Column {
-                            Text(
-                                text = "Mora Shield",
-                                fontWeight = FontWeight.Bold
-                            )
-
-                            Text(
-                                text = pageTitle,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                },
-
-                actions = {
-                    IconButton(
-                        enabled = !flipper,
-                        onClick = {
-                            Store.refresh(Store.appCtx)
-                        },
-                        modifier = if (flipper) Modifier.focusProperties { canFocus = false } else Modifier
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Refresh,
-                            contentDescription = "Muat ulang"
-                        )
-                    }
-                }
-            )
-        },
-
-        // ================= BOTTOM NAVIGATION =================
-
-        bottomBar = {
-            if (flipper) {
-                FlipperDpadPanel(
-                    label = pageTitle + "  |  sentuh opsi mati, pakai D-pad  OK: pilih",
-                    onUp = { flipperMove(FocusDirection.Up) },
-                    onDown = { flipperMove(FocusDirection.Down) },
-                    onLeft = { flipperSide(-1) },
-                    onRight = { flipperSide(1) },
-                    onOk = { flipperOk() },
-                    onBack = { flipperBack() }
-                )
-            } else NavigationBar(
-                containerColor = MaterialTheme.colorScheme.surface,
-                tonalElevation = 6.dp
-            ) {
-
-                navItems.forEachIndexed { index, (title, route) ->
-
-                    NavigationBarItem(
-                        selected = if (route == 3) selectedTab >= 3 && selectedTab != 34 else selectedTab == route,
-
-                        onClick = {
-                            selectedTab = route
-                        },
-
-                        icon = {
-                            Icon(
-                                imageVector = icons[index],
-                                contentDescription = title
-                            )
-                        },
-
-                        label = {
-                            Text(
-                                text = title,
-                                maxLines = 1
-                            )
-                        }
-                    )
-                }
-            }
-        },
-
-        snackbarHost = {
-            SnackbarHost(
-                hostState = snackbarHostState
-            )
-        }
-
-    ) { innerPadding ->
-
-        Box(Modifier.fillMaxSize().padding(innerPadding)) {
-        Column(
-            modifier = Modifier.fillMaxSize()
-                .onFocusChanged { flipperHasFocus = it.hasFocus }
-        ) {
-
-            // Indikator proses
-            if (Store.busy) {
-                LinearProgressIndicator(
-                    modifier = Modifier
-                )
-            }
-
-            // ================= SCREEN CONTENT =================
-
-            // Flipper: tanpa Crossfade. Dua layar hidup bersamaan membuat
-            // node fokus ganda dan sorotan D-pad melompat ke layar lama.
-            if (flipper) {
-                val tab = selectedTab
-                screenStateHolder.SaveableStateProvider(key = tab) {
-                    FlipperScreenContent(tab) { route -> selectedTab = route }
-                }
-            } else Crossfade(
-                targetState = selectedTab,
-                animationSpec = tween(durationMillis = 220),
-                label = "mora-screen-transition"
-            ) { tab ->
-                screenStateHolder.SaveableStateProvider(key = tab) {
-                    FlipperScreenContent(tab) { route -> selectedTab = route }
-                }
-            }
-        }
-        if (flipper) {
-            // Kunci sentuh opsi: semua sentuhan di area konten ditelan di
-            // pass Initial sebelum sampai ke kontrol. Panel D-pad ada di
-            // bottomBar (di luar Box ini) jadi tetap bisa ditekan.
-            Box(
-                Modifier.matchParentSize().pointerInput(Unit) {
-                    awaitPointerEventScope {
-                        while (true) {
-                            awaitPointerEvent(PointerEventPass.Initial)
-                                .changes.forEach { it.consume() }
-                        }
-                    }
-                }
-            )
-        }
-        }
-    }
-
     // ================= TEXT DIALOG =================
 
     if (Store.textDialogOpen) {
@@ -540,11 +317,128 @@ fun MoraApp() {
             }
         )
     }
+
+    // Mode Flipper: shell D-pad sendiri (FlipperShell), terpisah total.
+    // Kembali ke Standar/Liquid Glass = Scaffold lama di bawah ini persis
+    // seperti semula, tanpa panel, overlay, kursor, atau sisa layout.
+    if (flipper) {
+        FlipperShell(route = selectedTab, title = pageTitle) { route -> selectedTab = route }
+        return
+    }
+
+    Scaffold(
+
+        // ================= TOP BAR =================
+
+        topBar = {
+            TopAppBar(
+                // Pada sub-layar (>= 4) judul dikosongkan agar PageIntro menjadi satu-satunya judul.
+                title = {
+                    if (selectedTab < 4) {
+                        Column {
+                            Text(
+                                text = "Mora Shield",
+                                fontWeight = FontWeight.Bold
+                            )
+
+                            Text(
+                                text = pageTitle,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                },
+
+                actions = {
+                    IconButton(
+                        onClick = {
+                            Store.refresh(Store.appCtx)
+                        }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Refresh,
+                            contentDescription = "Muat ulang"
+                        )
+                    }
+                }
+            )
+        },
+
+        // ================= BOTTOM NAVIGATION =================
+
+        bottomBar = {
+            NavigationBar(
+                containerColor = MaterialTheme.colorScheme.surface,
+                tonalElevation = 6.dp
+            ) {
+
+                navItems.forEachIndexed { index, (title, route) ->
+
+                    NavigationBarItem(
+                        selected = if (route == 3) selectedTab >= 3 && selectedTab != 34 else selectedTab == route,
+
+                        onClick = {
+                            selectedTab = route
+                        },
+
+                        icon = {
+                            Icon(
+                                imageVector = icons[index],
+                                contentDescription = title
+                            )
+                        },
+
+                        label = {
+                            Text(
+                                text = title,
+                                maxLines = 1
+                            )
+                        }
+                    )
+                }
+            }
+        },
+
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState
+            )
+        }
+
+    ) { innerPadding ->
+
+        Column(
+            modifier = Modifier.fillMaxSize().padding(innerPadding)
+        ) {
+
+            // Indikator proses
+            if (Store.busy) {
+                LinearProgressIndicator(
+                    modifier = Modifier
+                )
+            }
+
+            // ================= SCREEN CONTENT =================
+
+            Crossfade(
+                targetState = selectedTab,
+                animationSpec = tween(durationMillis = 220),
+                label = "mora-screen-transition"
+            ) { tab ->
+                screenStateHolder.SaveableStateProvider(key = tab) {
+                    ScreenContent(tab) { route -> selectedTab = route }
+                }
+            }
+        }
+    }
+
+
 }
 
 
 @Composable
-fun FlipperScreenContent(tab: Int, onSelect: (Int) -> Unit) {
+fun ScreenContent(tab: Int, onSelect: (Int) -> Unit) {
         when (tab) {
             0 -> HomeScreen()
             1 -> ActivityMonitorScreen()

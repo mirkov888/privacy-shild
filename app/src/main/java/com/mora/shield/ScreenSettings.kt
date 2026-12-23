@@ -101,7 +101,7 @@ private fun ThemeSettingsCard() {
                 Column(Modifier.weight(1f)) {
                     Text("Pesut pink Mora", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "LCD oranye, monospace, maskot pesut pink, dan D-pad fisik untuk semua opsi, sentuh opsi dimatikan: arah menyorot kontrol (bingkai hitam), OK memilih/mengubah, BACK kembali, tahan arah untuk gulir, kiri/kanan di tepi ganti tab, tombol berbunyi clicky + getar. Dialog popup tetap diketuk. Mode, aksen, dan warna dinamis diabaikan selama Flipper aktif.",
+                        "Shell D-pad sendiri: LCD oranye, monospace, maskot pesut pink, sentuh opsi dimatikan. Atas/bawah memindah bar cursor hitam, OK memilih/mengubah, BACK kembali, kiri/kanan ganti tab atau ubah nilai, tahan arah untuk gulir, tombol clicky + getar. Keluar tema lewat Pengaturan item pertama. Kembali ke Standar/Liquid Glass, UI lama persis seperti semula tanpa panel D-pad. Dialog popup dan kolom teks tetap diketuk/diketik.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
