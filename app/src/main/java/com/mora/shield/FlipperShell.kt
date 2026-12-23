@@ -1,10 +1,13 @@
 package com.mora.shield
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -42,33 +48,35 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 
-private val ShellBlack = Color(0xFF111111)
+private val ShellBlack = Color(0xFF161006)
+private val ShellBody = Color(0xFFFF8A00)
 private val ShellLcd = Color(0xFFFFB84D)
 private val ShellLcdSoft = Color(0xFFFFC978)
+private val ShellLcdPale = Color(0xFFFFD9A0)
 
 /**
- * Shell UI Flipper (v3.14.5): rombak total, bukan tambalan fokus Compose.
+ * Shell Flipper v3.14.6: LCD SATU area penuh, tanpa duplikasi.
  *
- * Pemisahan bersih: composable ini HANYA dirender saat gaya Flipper aktif.
- * Tema Standar/Liquid Glass memakai Scaffold lama di MainActivity tanpa
- * panel D-pad, overlay, kursor, atau perubahan layout apa pun.
+ * Tes HP v3.14.5: panel atas (layar fitur asli) tidak bisa digeser,
+ * panel bawah (MENU D-PAD) bisa, isinya dobel dan makan tempat.
+ * Sekarang:
+ * - Tab utama, Lainnya, dan Pengaturan: daftar menu/opsi D-pad
+ *   memenuhi LCD. Layar asli Pengaturan tidak ditampilkan lagi.
+ * - Layar fitur: isinya memenuhi LCD dalam mode baca, atas/bawah
+ *   menggeser konten (1 langkah = 1/4 LCD, maks 8 langkah).
+ *   PAGE/OK/BACK membuka daftar aksi layar itu di LCD yang sama,
+ *   PAGE lagi kembali membaca. Tidak ada area mati.
+ * - MENU lompat ke Lainnya, REFRESH muat ulang status + isi layar,
+ *   PAGE lompat 8 item di daftar atau ganti baca/aksi di fitur.
  *
- * Navigasi dimiliki shell lewat [FlipperNav] (cursor index eksplisit):
- * atas/bawah pindah cursor (wrap), kiri/kanan ganti tab atau ubah nilai
- * item tersorot, OK aktifkan item cursor, BACK kembali (tidak pernah buntu).
- * Bar cursor hitam teks oranye selalu terlihat, daftar auto-scroll.
+ * Pemisahan bersih: shell hanya dirender saat Flipper aktif; tema
+ * Standar/Liquid Glass memakai Scaffold lama persis semula.
+ * Sentuh opsi mati di seluruh LCD, panel tombol di luar LCD.
  *
- * Sentuh opsi mati: baris menu tidak punya clickable, dan layar fitur
- * ditutup overlay penelan sentuh yang HANYA menutupi area konten fitur.
- * Panel D-pad dan daftar menu berada di luar overlay itu, jadi hit-test
- * panel tidak pernah tertutup (akar kegagalan pendekatan lama adalah
- * fokus Compose yang tidak pernah ada, bukan panelnya).
- *
- * Batasan jujur: dialog popup layar fitur tetap diketuk (jendela dialog
- * di atas overlay), kolom teks/terminal tidak bisa diketik dari D-pad,
- * dan kontrol halus di dalam layar fitur (slider, daftar aplikasi)
- * belum terdaftar sebagai item cursor; aksi utama + navigasi + keluar
- * tema semua bisa D-pad saja.
+ * Batasan jujur: kontrol halus di dalam layar fitur (slider, kolom
+ * teks, daftar per item) belum jadi item cursor; dialog popup tetap
+ * diketuk; konten fitur lebih tinggi dari 3x LCD terpotong di mode
+ * baca. Aksi utama, navigasi, dan keluar tema semua D-pad saja.
  */
 private data class FlipperItem(
     val label: String,
@@ -84,15 +92,24 @@ private data class FlipperItem(
 fun FlipperShell(route: Int, title: String, onRoute: (Int) -> Unit) {
     val ctx = LocalContext.current
     var cursor by remember(route) { mutableIntStateOf(0) }
+    var reading by remember(route) { mutableStateOf(FlipperNav.isFeatureRoute(route)) }
+    var scrollStep by remember(route) { mutableIntStateOf(0) }
+    var refreshTick by remember { mutableIntStateOf(0) }
     var confirmItem by remember(route) { mutableStateOf<FlipperItem?>(null) }
 
     fun setStyle(style: Int) {
         ThemePrefs.style = style
         ThemePrefs.save(ctx)
     }
-    fun refresh() = Store.refresh(ctx)
+    fun refresh() {
+        Store.refresh(ctx)
+        refreshTick++
+    }
 
-    val items = remember(route, Store.installed, Store.cfg, ThemePrefs.style, ThemePrefs.mode, ThemePrefs.accent, ThemePrefs.dynamicColor) {
+    val items = remember(
+        route, Store.installed, Store.cfg, ThemePrefs.style, ThemePrefs.mode,
+        ThemePrefs.accent, ThemePrefs.dynamicColor, ThemePrefs.flipperFeedback
+    ) {
         flipperItems(route, onRoute, ::setStyle, ::refresh, { mode ->
             ThemePrefs.mode = mode
             ThemePrefs.save(ctx)
@@ -113,19 +130,27 @@ fun FlipperShell(route: Int, title: String, onRoute: (Int) -> Unit) {
     }
     val activeItems = confirmItems ?: items
     val safeCursor = FlipperNav.clampCursor(cursor, activeItems.size)
+    val showReader = reading && confirmItem == null && FlipperNav.isFeatureRoute(route)
 
     fun press(key: FlipperKey) {
-        if (confirmItem != null && key == FlipperKey.Back) {
-            confirmItem = null
-            cursor = 0
-            return
+        if (confirmItem != null) {
+            when (key) {
+                FlipperKey.Back -> {
+                    confirmItem = null
+                    cursor = 0
+                    return
+                }
+                FlipperKey.Menu, FlipperKey.Refresh, FlipperKey.Page -> return
+                else -> Unit
+            }
         }
         val current = activeItems.getOrNull(safeCursor)
-        val adjust = current?.adjust
+        val adjust = if (showReader) null else current?.adjust
         val adjustHandled = adjust != null && (key == FlipperKey.Left || key == FlipperKey.Right)
         if (adjustHandled) adjust(if (key == FlipperKey.Left) -1 else 1)
         val (state, effect) = FlipperNav.onKey(
-            FlipperNavState(route, safeCursor), key, activeItems.size, adjustHandled
+            FlipperNavState(route, safeCursor, reading = showReader, scrollStep = scrollStep),
+            key, activeItems.size, adjustHandled
         )
         when (effect) {
             is FlipperEffect.Activate -> {
@@ -137,14 +162,26 @@ fun FlipperShell(route: Int, title: String, onRoute: (Int) -> Unit) {
                     item.action()
                 }
             }
-            is FlipperEffect.RouteChanged -> onRoute(state.route)
-            FlipperEffect.None -> cursor = state.cursor
+            is FlipperEffect.RouteChanged -> {
+                if (state.route == route) {
+                    cursor = 0
+                    reading = FlipperNav.isFeatureRoute(route)
+                    scrollStep = 0
+                } else {
+                    onRoute(state.route)
+                }
+            }
+            FlipperEffect.Refresh -> refresh()
+            FlipperEffect.None -> {
+                cursor = state.cursor
+                reading = state.reading
+                scrollStep = state.scrollStep
+            }
         }
     }
 
     BackHandler { press(FlipperKey.Back) }
 
-    // Pesan aplikasi tampil di LCD, bukan snackbar sentuh.
     val message = Store.message
     LaunchedEffect(message) {
         if (message != null) {
@@ -153,135 +190,216 @@ fun FlipperShell(route: Int, title: String, onRoute: (Int) -> Unit) {
         }
     }
 
-    Column(Modifier.fillMaxSize()) {
-        // Header LCD: maskot pesut pink + judul + status nyata.
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
+    Column(Modifier.fillMaxSize().background(ShellBody)) {
+        // ===== LCD: satu area penuh berbingkai hitam =====
+        Box(
+            Modifier.weight(1f).fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(ShellLcd)
+                .border(3.dp, ShellBlack, RoundedCornerShape(16.dp))
         ) {
-            FlipperMascot(Modifier.size(48.dp))
-            Spacer(Modifier.width(8.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    "Mora Shield",
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 17.sp,
-                    color = ShellBlack,
-                    maxLines = 1
-                )
-                Text(
-                    title,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 13.sp,
-                    color = ShellBlack,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Text(
-                when {
-                    Store.rootOk == true && Store.installed -> "ROOT+MODUL"
-                    Store.rootOk == true -> "ROOT"
-                    else -> "CEK..."
-                },
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                fontSize = 11.sp,
-                color = ShellBlack
-            )
-        }
-        // Indikator tab: kiri/kanan mengganti tab ini.
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            listOf("Beranda" to 0, "Monitor" to 1, "Aplikasi" to 2, "Terminal" to 34, "Lainnya" to 3)
-                .forEach { (label, tabRoute) ->
-                    val active = route == tabRoute || (tabRoute == 3 && route >= 4 && route != 34)
-                    Box(
-                        Modifier.weight(1f)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(if (active) ShellBlack else ShellLcdSoft)
-                            .border(1.dp, ShellBlack, RoundedCornerShape(6.dp))
-                            .padding(vertical = 4.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
+            Column(Modifier.fillMaxSize()) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FlipperMascot(Modifier.size(42.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Column(Modifier.weight(1f)) {
                         Text(
-                            label,
+                            "Mora Shield",
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 10.sp,
-                            color = if (active) ShellLcd else ShellBlack,
+                            fontSize = 16.sp,
+                            color = ShellBlack,
                             maxLines = 1
                         )
+                        Text(
+                            title,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 12.sp,
+                            color = ShellBlack,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
+                    Text(
+                        when {
+                            Store.rootOk == true && Store.installed -> "ROOT+MODUL"
+                            Store.rootOk == true -> "ROOT"
+                            else -> "CEK..."
+                        },
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp,
+                        color = ShellBlack
+                    )
                 }
-        }
-        Spacer(Modifier.height(6.dp))
-        if (Store.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (message != null) {
-            Text(
-                message,
-                Modifier.fillMaxWidth().background(ShellBlack).padding(horizontal = 12.dp, vertical = 6.dp),
-                fontFamily = FontFamily.Monospace,
-                fontSize = 12.sp,
-                color = ShellLcd,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-
-        if (route == 3 && confirmItem == null) {
-            // Lainnya: daftar menu shell menggantikan daftar lama sepenuhnya.
-            FlipperMenuList(activeItems, safeCursor, Modifier.weight(1f))
-        } else {
-            // Layar fitur/tab tetap terlihat (sentuh mati), aksi D-pad di bawahnya.
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                ScreenContent(route) { onRoute(it) }
-                Box(
-                    Modifier.matchParentSize().pointerInput(Unit) {
-                        awaitPointerEventScope {
-                            while (true) {
-                                awaitPointerEvent(PointerEventPass.Initial)
-                                    .changes.forEach { it.consume() }
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    listOf("Beranda" to 0, "Monitor" to 1, "Aplikasi" to 2, "Terminal" to 34, "Lainnya" to 3)
+                        .forEach { (label, tabRoute) ->
+                            val active = route == tabRoute || (tabRoute == 3 && route >= 4 && route != 34)
+                            Box(
+                                Modifier.weight(1f)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(if (active) ShellBlack else ShellLcdSoft)
+                                    .border(1.dp, ShellBlack, RoundedCornerShape(6.dp))
+                                    .padding(vertical = 4.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    label,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 10.sp,
+                                    color = if (active) ShellLcd else ShellBlack,
+                                    maxLines = 1
+                                )
                             }
                         }
+                }
+                Spacer(Modifier.height(6.dp))
+                if (Store.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (message != null) {
+                    Text(
+                        message,
+                        Modifier.fillMaxWidth().background(ShellBlack)
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 12.sp,
+                        color = ShellLcd,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Row(
+                    Modifier.fillMaxWidth().background(ShellBlack)
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        when {
+                            confirmItem != null -> "KONFIRMASI"
+                            showReader -> "BACA: $title"
+                            route == 4 -> "PENGATURAN D-PAD"
+                            route == 3 -> "SEMUA MENU"
+                            else -> "MENU D-PAD"
+                        },
+                        Modifier.weight(1f),
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp,
+                        color = ShellLcd,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        if (showReader) "geser $scrollStep/${FlipperNav.MAX_SCROLL_STEP}"
+                        else "${safeCursor + 1}/${activeItems.size}",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                        color = ShellLcd
+                    )
+                }
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    if (showReader) {
+                        FlipperFeatureReader(route, scrollStep, refreshTick) { onRoute(it) }
+                    } else {
+                        FlipperMenuList(activeItems, safeCursor, Modifier.fillMaxSize())
                     }
-                )
+                    // Scanline LCD halus di atas konten, di bawah panel.
+                    Canvas(Modifier.fillMaxSize()) {
+                        var y = 0f
+                        val step = 7.dp.toPx()
+                        while (y < size.height) {
+                            drawLine(
+                                color = Color.Black.copy(alpha = 0.05f),
+                                start = Offset(0f, y),
+                                end = Offset(size.width, y),
+                                strokeWidth = 1f
+                            )
+                            y += step
+                        }
+                    }
+                }
             }
-            Row(
-                Modifier.fillMaxWidth().background(ShellBlack)
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    if (confirmItem != null) "KONFIRMASI" else "MENU D-PAD",
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 11.sp,
-                    color = ShellLcd
-                )
-                Spacer(Modifier.weight(1f))
-                Text(
-                    "${safeCursor + 1}/${activeItems.size}",
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp,
-                    color = ShellLcd
-                )
-            }
-            FlipperMenuList(activeItems, safeCursor, Modifier.height(176.dp))
+            // Sentuh opsi mati di seluruh LCD; panel di luar LCD ini.
+            Box(
+                Modifier.fillMaxSize().pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            awaitPointerEvent(PointerEventPass.Initial)
+                                .changes.forEach { it.consume() }
+                        }
+                    }
+                }
+            )
         }
 
         FlipperDpadPanel(
-            label = (activeItems.getOrNull(safeCursor)?.label ?: title) +
-                "  |  atas/bawah cursor, OK pilih, BACK kembali",
+            statusLabel = if (showReader) title else (activeItems.getOrNull(safeCursor)?.label ?: title),
+            hint = if (showReader) "atas/bawah geser" else "OK pilih",
             onUp = { press(FlipperKey.Up) },
             onDown = { press(FlipperKey.Down) },
             onLeft = { press(FlipperKey.Left) },
             onRight = { press(FlipperKey.Right) },
             onOk = { press(FlipperKey.Ok) },
-            onBack = { press(FlipperKey.Back) }
+            onBack = { press(FlipperKey.Back) },
+            onMenu = { press(FlipperKey.Menu) },
+            onRefresh = { press(FlipperKey.Refresh) },
+            onPage = { press(FlipperKey.Page) }
+        )
+    }
+}
+
+/**
+ * Isi layar fitur memenuhi LCD dan digeser D-pad: konten dirender
+ * setinggi 3x LCD lalu digeser naik per langkah (1/4 LCD), dengan
+ * animasi halus dan indikator posisi di kanan.
+ */
+@Composable
+private fun FlipperFeatureReader(route: Int, scrollStep: Int, refreshTick: Int, onRoute: (Int) -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxSize().clip(RoundedCornerShape(bottomStart = 13.dp, bottomEnd = 13.dp))) {
+        val viewport = maxHeight
+        val targetOffset = -(viewport * FlipperNav.scrollFraction(scrollStep))
+        val offsetY by animateDpAsState(targetOffset, label = "flipper-reader-scroll")
+        Box(
+            Modifier.fillMaxWidth().height(viewport * 3).offset(y = offsetY)
+                .background(ShellLcdPale)
+        ) {
+            key(route, refreshTick) {
+                ScreenContent(route) { onRoute(it) }
+            }
+        }
+        // Indikator geser kanan: rel + pegangan posisi.
+        Box(
+            Modifier.align(Alignment.CenterEnd).padding(end = 4.dp)
+                .width(6.dp).height(viewport * 0.6f)
+                .clip(RoundedCornerShape(3.dp))
+                .background(ShellBlack.copy(alpha = 0.25f))
+        ) {
+            val fraction = scrollStep.toFloat() / FlipperNav.MAX_SCROLL_STEP
+            Box(
+                Modifier.fillMaxWidth().height(viewport * 0.18f)
+                    .offset(y = viewport * 0.42f * fraction)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(ShellBlack)
+            )
+        }
+        Text(
+            "PAGE: aksi",
+            Modifier.align(Alignment.TopEnd).padding(8.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(ShellBlack)
+                .padding(horizontal = 8.dp, vertical = 3.dp),
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            fontSize = 10.sp,
+            color = ShellLcd
         )
     }
 }
@@ -543,6 +661,19 @@ private fun flipperSettingsItems(
             }
         ) {
             ThemePrefs.dynamicColor = !ThemePrefs.dynamicColor
+            saveTheme()
+        },
+        FlipperItem(
+            "Getar + suara tombol",
+            "Haptic dan clicky panel D-pad",
+            value = if (ThemePrefs.flipperFeedback) "ON" else "OFF",
+            header = "Mode tampilan",
+            adjust = { delta ->
+                ThemePrefs.flipperFeedback = delta > 0
+                saveTheme()
+            }
+        ) {
+            ThemePrefs.flipperFeedback = !ThemePrefs.flipperFeedback
             saveTheme()
         },
         switch("Pantau mikrofon/kamera/lokasi", "am_on"),

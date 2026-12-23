@@ -13,8 +13,8 @@ android {
         applicationId = "com.mora.shield"
         minSdk = 26
         targetSdk = 35
-        versionCode = 37
-        versionName = "3.14.5"
+        versionCode = 38
+        versionName = "3.14.6"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Mesin AI lokal (Llamatik/llama.cpp) hanya untuk arm64 agar APK tidak membengkak.
         ndk {

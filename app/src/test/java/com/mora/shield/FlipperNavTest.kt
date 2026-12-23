@@ -119,4 +119,84 @@ class FlipperNavTest {
         assertEquals(FlipperEffect.Activate(1), effectGlass)
         assertTrue(FlipperNav.isTab(3))
     }
+
+    @Test fun menuJumpsToLainnyaFromAnywhere() {
+        for (route in listOf(0, 4, 45, 34)) {
+            val (state, effect) = FlipperNav.onKey(
+                FlipperNavState(route = route, cursor = 5, reading = route == 45),
+                FlipperKey.Menu, itemCount = 10
+            )
+            assertEquals(3, state.route)
+            assertEquals(0, state.cursor)
+            assertEquals(false, state.reading)
+            assertEquals(FlipperEffect.RouteChanged(3), effect)
+        }
+    }
+
+    @Test fun refreshKeepsStateAndEmitsEffect() {
+        val before = FlipperNavState(route = 45, cursor = 2, reading = true, scrollStep = 3)
+        val (state, effect) = FlipperNav.onKey(before, FlipperKey.Refresh, itemCount = 10)
+        assertEquals(before, state)
+        assertEquals(FlipperEffect.Refresh, effect)
+    }
+
+    @Test fun pageJumpsEightInListAndWrapsAtEnd() {
+        var state = FlipperNavState(route = 3, cursor = 0)
+        state = FlipperNav.onKey(state, FlipperKey.Page, itemCount = 39).first
+        assertEquals(8, state.cursor)
+        state = FlipperNav.onKey(state, FlipperKey.Page, itemCount = 39).first
+        assertEquals(16, state.cursor)
+        state = FlipperNavState(route = 3, cursor = 35)
+        state = FlipperNav.onKey(state, FlipperKey.Page, itemCount = 39).first
+        assertEquals(0, state.cursor)
+    }
+
+    @Test fun featureRouteOpensInReadingModeAndScrolls() {
+        var state = FlipperNav.openRoute(45)
+        assertEquals(true, state.reading)
+        assertEquals(0, state.scrollStep)
+        state = FlipperNav.onKey(state, FlipperKey.Down, itemCount = 8).first
+        assertEquals(1, state.scrollStep)
+        assertEquals(0.25f, FlipperNav.scrollFraction(state.scrollStep))
+        // Geser mentok di langkah maksimum, tidak lewat.
+        repeat(20) { state = FlipperNav.onKey(state, FlipperKey.Down, itemCount = 8).first }
+        assertEquals(FlipperNav.MAX_SCROLL_STEP, state.scrollStep)
+        assertEquals(2.0f, FlipperNav.scrollFraction(state.scrollStep))
+        state = FlipperNav.onKey(state, FlipperKey.Up, itemCount = 8).first
+        assertEquals(FlipperNav.MAX_SCROLL_STEP - 1, state.scrollStep)
+        // Cursor daftar aksi tidak ikut bergerak saat membaca.
+        assertEquals(0, state.cursor)
+    }
+
+    @Test fun pageTogglesReadingAndActionsOnFeatureRoute() {
+        var state = FlipperNav.openRoute(45)
+        state = FlipperNav.onKey(state, FlipperKey.Down, itemCount = 8).first
+        // PAGE dari baca membuka daftar aksi, posisi geser dipertahankan.
+        state = FlipperNav.onKey(state, FlipperKey.Page, itemCount = 8).first
+        assertEquals(false, state.reading)
+        assertEquals(1, state.scrollStep)
+        // Di daftar aksi atas/bawah kembali menggerakkan cursor.
+        state = FlipperNav.onKey(state, FlipperKey.Down, itemCount = 8).first
+        assertEquals(1, state.cursor)
+        // PAGE lagi kembali membaca.
+        state = FlipperNav.onKey(state, FlipperKey.Page, itemCount = 8).first
+        assertEquals(true, state.reading)
+    }
+
+    @Test fun backFromReadingOpensActionsBeforeLeaving() {
+        var state = FlipperNav.openRoute(45)
+        state = FlipperNav.onKey(state, FlipperKey.Back, itemCount = 8).first
+        assertEquals(45, state.route)
+        assertEquals(false, state.reading)
+        state = FlipperNav.onKey(state, FlipperKey.Back, itemCount = 8).first
+        assertEquals(3, state.route)
+    }
+
+    @Test fun settingsAndTabsAreListsNotReading() {
+        assertEquals(false, FlipperNav.isFeatureRoute(4))
+        assertEquals(false, FlipperNav.openRoute(4).reading)
+        assertEquals(false, FlipperNav.openRoute(0).reading)
+        assertEquals(false, FlipperNav.openRoute(34).reading)
+        assertEquals(true, FlipperNav.isFeatureRoute(45))
+    }
 }

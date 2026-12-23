@@ -357,6 +357,8 @@ object ThemePrefs {
     var accent by mutableStateOf(0)
     var style by mutableStateOf(STYLE_STANDARD)
     var dynamicColor by mutableStateOf(false)
+    /** Getar + suara clicky tombol Flipper (saklar di Pengaturan D-pad). */
+    var flipperFeedback by mutableStateOf(true)
     private var loaded = false
 
     fun load(ctx: Context) {
@@ -367,6 +369,7 @@ object ThemePrefs {
         accent = p.getInt("accent", 0)
         style = p.getInt("style", STYLE_STANDARD).coerceIn(STYLE_STANDARD, STYLE_FLIPPER)
         dynamicColor = p.getBoolean("dynamic", false)
+        flipperFeedback = p.getBoolean("flipper_feedback", true)
     }
 
     fun save(ctx: Context) {
@@ -375,6 +378,7 @@ object ThemePrefs {
             .putInt("accent", accent)
             .putInt("style", style)
             .putBoolean("dynamic", dynamicColor)
+            .putBoolean("flipper_feedback", flipperFeedback)
             .apply()
     }
 }

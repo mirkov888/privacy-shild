@@ -5,6 +5,8 @@
 
     <!-- Internet is used only when the user explicitly starts a pinned HTTPS LAN profile sync. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Getar tombol D-pad Flipper (izin normal, tanpa dialog) -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
