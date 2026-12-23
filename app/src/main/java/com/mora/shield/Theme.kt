@@ -2,7 +2,10 @@ package com.mora.shield
 
 import android.content.Context
 import android.os.Build
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.FocusInteraction
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -18,12 +21,19 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -186,6 +196,58 @@ private val FlipperShapes = Shapes(
     extraLarge = RoundedCornerShape(12.dp)
 )
 
+/**
+ * Indikasi fokus global tema Flipper: SEMUA kontrol yang bisa diklik
+ * (tombol, kartu, chip, baris) mendapat bingkai hitam tebal + latar
+ * terang saat tersorot D-pad, bukan hanya komponen UiKit. Tanpa ini
+ * sorotan di banyak layar tidak terlihat dan D-pad terasa rusak.
+ */
+private class FlipperIndication : androidx.compose.foundation.Indication {
+    @Composable
+    override fun rememberUpdatedInstance(interactionSource: InteractionSource): androidx.compose.foundation.IndicationInstance {
+        var focused by remember { mutableStateOf(false) }
+        var pressed by remember { mutableStateOf(false) }
+        LaunchedEffect(interactionSource) {
+            interactionSource.interactions.collect { interaction ->
+                when (interaction) {
+                    is FocusInteraction.Focus -> focused = true
+                    is FocusInteraction.Unfocus -> focused = false
+                    is PressInteraction.Press -> pressed = true
+                    is PressInteraction.Release -> pressed = false
+                    is PressInteraction.Cancel -> pressed = false
+                }
+            }
+        }
+        return remember {
+            object : androidx.compose.foundation.IndicationInstance {
+                override fun ContentDrawScope.drawIndication() {
+                    drawContent()
+                    if (pressed) {
+                        drawRoundRect(
+                            color = Color.Black.copy(alpha = 0.12f),
+                            cornerRadius = CornerRadius(10.dp.toPx())
+                        )
+                    }
+                    if (focused) {
+                        val stroke = 3.dp.toPx()
+                        drawRoundRect(
+                            color = Color(0xFFFFE3B3).copy(alpha = 0.55f),
+                            cornerRadius = CornerRadius(10.dp.toPx())
+                        )
+                        drawRoundRect(
+                            color = Color(0xFF111111),
+                            topLeft = Offset(stroke / 2, stroke / 2),
+                            size = Size(size.width - stroke, size.height - stroke),
+                            cornerRadius = CornerRadius(10.dp.toPx()),
+                            style = Stroke(stroke)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun MoraTheme(content: @Composable () -> Unit) {
     val context = LocalContext.current
@@ -243,21 +305,18 @@ fun MoraTheme(content: @Composable () -> Unit) {
         shapes = if (flipper) FlipperShapes else MoraShapes
     ) {
         if (flipper) {
-            Box(Modifier.fillMaxSize().background(Color(0xFFFF8A00)).padding(10.dp)) {
-                Box(
-                    Modifier.fillMaxSize()
-                        .clip(RoundedCornerShape(18.dp))
-                        .border(2.dp, Color(0xFF111111), RoundedCornerShape(18.dp))
-                        .background(Color(0xFFFFB84D))
-                ) {
-                    content()
-                    Canvas(Modifier.fillMaxSize()) {
-                        val step = 4.dp.toPx()
-                        var y = step
-                        while (y < size.height) {
-                            drawLine(Color.Black.copy(alpha = 0.05f), Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
-                            y += step
-                        }
+            // Bodi oranye + layar LCD. Scanline Canvas layar-penuh di atas
+            // konten dihapus (v3.14.3): mahal digambar ulang dan menimpa
+            // sorotan fokus; LCD cukup dari warna + bingkai hitam.
+            CompositionLocalProvider(LocalIndication provides FlipperIndication()) {
+                Box(Modifier.fillMaxSize().background(Color(0xFFFF8A00)).padding(8.dp)) {
+                    Box(
+                        Modifier.fillMaxSize()
+                            .clip(RoundedCornerShape(16.dp))
+                            .border(2.dp, Color(0xFF111111), RoundedCornerShape(16.dp))
+                            .background(Color(0xFFFFB84D))
+                    ) {
+                        content()
                     }
                 }
             }

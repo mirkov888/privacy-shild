@@ -53,6 +53,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -60,6 +61,8 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
@@ -240,7 +243,18 @@ fun MoraApp() {
         val current = navItems.indexOfFirst { it.second == selectedTab }.let { if (it < 0) navItems.lastIndex else it }
         selectedTab = navItems[(current + delta + navItems.size) % navItems.size].second
     }
+    // Ada kontrol yang sedang tersorot di area konten? Dilacak dari
+    // onFocusChanged konten, bukan View.hasFocus yang selalu true.
+    var flipperHasFocus by remember { mutableStateOf(false) }
     fun flipperMove(direction: FocusDirection) {
+        if (!flipperHasFocus) {
+            // Belum ada sorotan: bawah/kiri/kanan ke kontrol pertama,
+            // atas ke kontrol terakhir. Jangan langsung ganti tab.
+            focusManager.moveFocus(
+                if (direction == FocusDirection.Up) FocusDirection.Previous else FocusDirection.Next
+            )
+            return
+        }
         if (!focusManager.moveFocus(direction)) {
             // Tepi atas/bawah: putar ke kontrol pertama/terakhir.
             focusManager.moveFocus(
@@ -249,18 +263,25 @@ fun MoraApp() {
         }
     }
     fun flipperSide(delta: Int) {
+        if (!flipperHasFocus) {
+            focusManager.moveFocus(FocusDirection.Next)
+            return
+        }
         val moved = focusManager.moveFocus(
             if (delta < 0) FocusDirection.Left else FocusDirection.Right
         )
         if (!moved) flipperCycleTab(delta)
     }
     fun flipperOk() {
-        // Tanpa sorotan: sorot kontrol pertama dulu, OK berikutnya mengaktifkan.
-        if (!hostView.hasFocus() || hostView.findFocus() == null) {
+        if (!flipperHasFocus) {
+            // OK pertama hanya menyorot, tidak mengaktifkan apa pun.
             focusManager.moveFocus(FocusDirection.Next)
+            return
         }
-        hostView.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
-        hostView.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER))
+        val target = hostView.findFocus() ?: hostView
+        val now = android.os.SystemClock.uptimeMillis()
+        target.dispatchKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, 0))
+        target.dispatchKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER, 0))
     }
     // Layar berganti: lepas sorotan lama agar D-pad mulai bersih dari atas.
     LaunchedEffect(selectedTab, flipper) {
@@ -338,7 +359,7 @@ fun MoraApp() {
 
                 // Pada sub-layar (>= 4) judul dikosongkan agar PageIntro menjadi satu-satunya judul.
                 title = {
-                    if (selectedTab < 4) {
+                    if (selectedTab < 4 || flipper) {
                         Column {
                             Text(
                                 text = "Mora Shield",
@@ -358,7 +379,8 @@ fun MoraApp() {
                     IconButton(
                         onClick = {
                             Store.refresh(Store.appCtx)
-                        }
+                        },
+                        modifier = if (flipper) Modifier.focusProperties { canFocus = false } else Modifier
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Refresh,
@@ -424,6 +446,7 @@ fun MoraApp() {
 
         Column(
             modifier = Modifier.fillMaxSize().padding(innerPadding)
+                .onFocusChanged { flipperHasFocus = it.hasFocus }
         ) {
 
             // Indikator proses
@@ -435,60 +458,20 @@ fun MoraApp() {
 
             // ================= SCREEN CONTENT =================
 
-            Crossfade(
+            // Flipper: tanpa Crossfade. Dua layar hidup bersamaan membuat
+            // node fokus ganda dan sorotan D-pad melompat ke layar lama.
+            if (flipper) {
+                val tab = selectedTab
+                screenStateHolder.SaveableStateProvider(key = tab) {
+                    FlipperScreenContent(tab) { route -> selectedTab = route }
+                }
+            } else Crossfade(
                 targetState = selectedTab,
-                animationSpec = tween(durationMillis = if (flipper) 120 else 220),
+                animationSpec = tween(durationMillis = 220),
                 label = "mora-screen-transition"
             ) { tab ->
                 screenStateHolder.SaveableStateProvider(key = tab) {
-                    when (tab) {
-                        0 -> HomeScreen()
-                        1 -> ActivityMonitorScreen()
-                        2 -> AppsScreen()
-                        3 -> MoreScreen(onSelect = { route -> selectedTab = route })
-                        4 -> SettingsScreen()
-                        5 -> MoraCoreScreen()
-                        6 -> ToolsScreen()
-                        7 -> AppUsageScreen()
-                        8 -> TerminalScreen()
-                        11 -> ModuleV36Screen()
-                        12 -> AppControlScreen()
-                        13 -> PerAppLocationScreen()
-                        14 -> PerAppIdentityScreen()
-                        15 -> PerAppPrivacyScreen()
-                        16 -> IdentityStudioScreen()
-                        17 -> NetworkToolsScreen()
-                        18 -> AiAssistantScreen()
-                        19 -> MoraAudioScreen()
-                        20 -> ModuleManagerScreen()
-                        21 -> ModuleWebUiScreen()
-                        22 -> SystemCenterScreen()
-                        23 -> DsuScreen()
-                        24 -> FlashScreen()
-                        25 -> FastbootHostScreen()
-                        26 -> LinuxScreen()
-                        27 -> KernelScreen()
-                        28 -> GameSpaceScreen()
-                        29 -> LogViewerScreen()
-                        30 -> ActivityLauncherScreen()
-                        31 -> MirrorScreen()
-                        32 -> DexoptScreen()
-                        33 -> DevModeScreen()
-                        34 -> TerminalHubScreen()
-                        35 -> PrivacyBrowserScreen()
-                        36 -> ExtensionsScreen()
-                        37 -> BackupScreen()
-                        38 -> FirewallScreen()
-                        39 -> HostsScreen()
-                        40 -> MusicPlayerScreen()
-                        41 -> ServerBotScreen()
-                        42 -> DownloadScreen()
-                        43 -> MoraKernelScreen()
-                        44 -> DevShellScreen()
-                        45 -> KaliScreen()
-                        9 -> ActivityMonitorScreen(initialSection = "SECURITY")
-                        10 -> ActivityMonitorScreen(initialSection = "NETWORK")
-                    }
+                    FlipperScreenContent(tab) { route -> selectedTab = route }
                 }
             }
         }
@@ -537,6 +520,58 @@ fun MoraApp() {
     }
 }
 
+
+@Composable
+fun FlipperScreenContent(tab: Int, onSelect: (Int) -> Unit) {
+        when (tab) {
+            0 -> HomeScreen()
+            1 -> ActivityMonitorScreen()
+            2 -> AppsScreen()
+            3 -> MoreScreen(onSelect = onSelect)
+            4 -> SettingsScreen()
+            5 -> MoraCoreScreen()
+            6 -> ToolsScreen()
+            7 -> AppUsageScreen()
+            8 -> TerminalScreen()
+            11 -> ModuleV36Screen()
+            12 -> AppControlScreen()
+            13 -> PerAppLocationScreen()
+            14 -> PerAppIdentityScreen()
+            15 -> PerAppPrivacyScreen()
+            16 -> IdentityStudioScreen()
+            17 -> NetworkToolsScreen()
+            18 -> AiAssistantScreen()
+            19 -> MoraAudioScreen()
+            20 -> ModuleManagerScreen()
+            21 -> ModuleWebUiScreen()
+            22 -> SystemCenterScreen()
+            23 -> DsuScreen()
+            24 -> FlashScreen()
+            25 -> FastbootHostScreen()
+            26 -> LinuxScreen()
+            27 -> KernelScreen()
+            28 -> GameSpaceScreen()
+            29 -> LogViewerScreen()
+            30 -> ActivityLauncherScreen()
+            31 -> MirrorScreen()
+            32 -> DexoptScreen()
+            33 -> DevModeScreen()
+            34 -> TerminalHubScreen()
+            35 -> PrivacyBrowserScreen()
+            36 -> ExtensionsScreen()
+            37 -> BackupScreen()
+            38 -> FirewallScreen()
+            39 -> HostsScreen()
+            40 -> MusicPlayerScreen()
+            41 -> ServerBotScreen()
+            42 -> DownloadScreen()
+            43 -> MoraKernelScreen()
+            44 -> DevShellScreen()
+            45 -> KaliScreen()
+            9 -> ActivityMonitorScreen(initialSection = "SECURITY")
+            10 -> ActivityMonitorScreen(initialSection = "NETWORK")
+        }
+}
 
 @Composable
 fun LockScreen() {
