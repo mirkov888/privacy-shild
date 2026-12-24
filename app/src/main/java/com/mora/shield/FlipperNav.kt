@@ -3,9 +3,10 @@ package com.mora.shield
 /**
  * State machine navigasi Flipper, murni Kotlin tanpa Compose/Android.
  *
- * v3.14.6: LCD satu area penuh. Layar fitur dibuka dalam mode baca
- * (reading=true): atas/bawah menggeser konten LCD, PAGE/OK/BACK
- * berpindah ke daftar aksi layar itu, PAGE lagi kembali membaca.
+ * Layar fitur dibuka dalam mode layar (reading=true): shell mengirim
+ * KeyEvent D-pad asli ke layar fitur setinggi LCD persis, jadi fokus,
+ * scroll daftar, slider, toggle, dan kolom teks native. PAGE membuka
+ * daftar aksi Flipper layar itu, PAGE/BACK kembali ke layar.
  * Daftar menu/opsi selalu memenuhi LCD, tidak ada panel duplikasi.
  *
  * Tombol panel tambahan:
@@ -36,15 +37,12 @@ object FlipperNav {
     /** Lompatan tombol PAGE di daftar menu/opsi. */
     const val PAGE_JUMP = 8
 
-    /** Langkah geser konten maksimum mode baca (1 langkah = 1/4 LCD). */
-    const val MAX_SCROLL_STEP = 8
-
     fun isTab(route: Int): Boolean = route in tabRoutes
 
     /**
-     * Layar fitur (dibuka dari menu) tampil penuh di LCD mode baca.
-     * Tab utama dan Pengaturan (4) adalah daftar opsi D-pad murni,
-     * tanpa layar asli di atasnya (duplikasi v3.14.5 dibuang).
+     * Layar fitur (dibuka dari menu) tampil setinggi LCD persis dengan
+     * fokus D-pad native. Tab utama dan Pengaturan (4) adalah daftar
+     * opsi D-pad murni.
      */
     fun isFeatureRoute(route: Int): Boolean = route >= 5 && route != 34
 
@@ -69,10 +67,6 @@ object FlipperNav {
         else -> 0
     }
 
-    /** Fraksi tinggi LCD yang digeser pada langkah ini (0f..2f). */
-    fun scrollFraction(scrollStep: Int): Float =
-        scrollStep.coerceIn(0, MAX_SCROLL_STEP) * 0.25f
-
     fun onKey(
         state: FlipperNavState,
         key: FlipperKey,
@@ -92,17 +86,11 @@ object FlipperNav {
         }
 
         if (base.reading && isFeatureRoute(base.route)) {
+            // Atas/bawah/kiri/kanan/OK diteruskan shell sebagai KeyEvent
+            // asli ke layar fitur; state machine tidak mengubah apa pun.
+            // PAGE/BACK membuka daftar aksi layar ini.
             return when (key) {
-                FlipperKey.Up ->
-                    base.copy(scrollStep = (base.scrollStep - 1).coerceAtLeast(0)) to FlipperEffect.None
-                FlipperKey.Down ->
-                    base.copy(scrollStep = (base.scrollStep + 1).coerceAtMost(MAX_SCROLL_STEP)) to FlipperEffect.None
-                FlipperKey.Left, FlipperKey.Right -> {
-                    val route = cycleTab(base.route, if (key == FlipperKey.Left) -1 else 1)
-                    FlipperNavState(route, 0) to FlipperEffect.RouteChanged(route)
-                }
-                // OK/PAGE/BACK dari mode baca membuka daftar aksi layar ini.
-                FlipperKey.Ok, FlipperKey.Page, FlipperKey.Back ->
+                FlipperKey.Page, FlipperKey.Back ->
                     base.copy(reading = false) to FlipperEffect.None
                 else -> base to FlipperEffect.None
             }
@@ -115,7 +103,7 @@ object FlipperNav {
                 base.copy(cursor = moveCursor(cursor, itemCount, 1)) to FlipperEffect.None
             FlipperKey.Page -> {
                 if (isFeatureRoute(base.route)) {
-                    // Dari daftar aksi kembali membaca isi layar fitur.
+                    // Dari daftar aksi kembali ke layar fitur.
                     base.copy(reading = true) to FlipperEffect.None
                 } else if (itemCount <= 0) {
                     base to FlipperEffect.None
@@ -143,7 +131,7 @@ object FlipperNav {
         }
     }
 
-    /** Membuka route: layar fitur langsung mode baca, daftar mulai atas. */
+    /** Membuka route: layar fitur langsung mode layar, daftar mulai atas. */
     fun openRoute(route: Int): FlipperNavState =
         FlipperNavState(route = route, cursor = 0, reading = isFeatureRoute(route), scrollStep = 0)
 }

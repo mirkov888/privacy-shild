@@ -151,39 +151,34 @@ class FlipperNavTest {
         assertEquals(0, state.cursor)
     }
 
-    @Test fun featureRouteOpensInReadingModeAndScrolls() {
+    @Test fun featureRouteOpensInScreenModeAndDpadKeysPassThrough() {
         var state = FlipperNav.openRoute(45)
         assertEquals(true, state.reading)
-        assertEquals(0, state.scrollStep)
-        state = FlipperNav.onKey(state, FlipperKey.Down, itemCount = 8).first
-        assertEquals(1, state.scrollStep)
-        assertEquals(0.25f, FlipperNav.scrollFraction(state.scrollStep))
-        // Geser mentok di langkah maksimum, tidak lewat.
-        repeat(20) { state = FlipperNav.onKey(state, FlipperKey.Down, itemCount = 8).first }
-        assertEquals(FlipperNav.MAX_SCROLL_STEP, state.scrollStep)
-        assertEquals(2.0f, FlipperNav.scrollFraction(state.scrollStep))
-        state = FlipperNav.onKey(state, FlipperKey.Up, itemCount = 8).first
-        assertEquals(FlipperNav.MAX_SCROLL_STEP - 1, state.scrollStep)
-        // Cursor daftar aksi tidak ikut bergerak saat membaca.
-        assertEquals(0, state.cursor)
-    }
-
-    @Test fun pageTogglesReadingAndActionsOnFeatureRoute() {
-        var state = FlipperNav.openRoute(45)
-        state = FlipperNav.onKey(state, FlipperKey.Down, itemCount = 8).first
-        // PAGE dari baca membuka daftar aksi, posisi geser dipertahankan.
+        // Atas/bawah/kiri/kanan/OK diteruskan shell sebagai KeyEvent
+        // asli: state tidak berubah, tab tidak ikut berpindah.
+        for (key in listOf(
+            FlipperKey.Up, FlipperKey.Down, FlipperKey.Left,
+            FlipperKey.Right, FlipperKey.Ok
+        )) {
+            val (next, effect) = FlipperNav.onKey(state, key, itemCount = 8)
+            assertEquals(state, next)
+            assertEquals(FlipperEffect.None, effect)
+        }
         state = FlipperNav.onKey(state, FlipperKey.Page, itemCount = 8).first
         assertEquals(false, state.reading)
-        assertEquals(1, state.scrollStep)
-        // Di daftar aksi atas/bawah kembali menggerakkan cursor.
+    }
+
+    @Test fun pageTogglesScreenAndActionsOnFeatureRoute() {
+        var state = FlipperNav.openRoute(45)
+        state = FlipperNav.onKey(state, FlipperKey.Page, itemCount = 8).first
+        assertEquals(false, state.reading)
         state = FlipperNav.onKey(state, FlipperKey.Down, itemCount = 8).first
         assertEquals(1, state.cursor)
-        // PAGE lagi kembali membaca.
         state = FlipperNav.onKey(state, FlipperKey.Page, itemCount = 8).first
         assertEquals(true, state.reading)
     }
 
-    @Test fun backFromReadingOpensActionsBeforeLeaving() {
+    @Test fun backFromScreenOpensActionsBeforeLeaving() {
         var state = FlipperNav.openRoute(45)
         state = FlipperNav.onKey(state, FlipperKey.Back, itemCount = 8).first
         assertEquals(45, state.route)

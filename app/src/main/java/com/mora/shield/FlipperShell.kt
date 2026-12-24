@@ -1,13 +1,12 @@
 package com.mora.shield
 
+import android.app.Activity
+import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -36,9 +35,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -62,10 +64,15 @@ private val ShellLcdPale = Color(0xFFFFD9A0)
  * Sekarang:
  * - Tab utama, Lainnya, dan Pengaturan: daftar menu/opsi D-pad
  *   memenuhi LCD. Layar asli Pengaturan tidak ditampilkan lagi.
- * - Layar fitur: isinya memenuhi LCD dalam mode baca, atas/bawah
- *   menggeser konten (1 langkah = 1/4 LCD, maks 8 langkah).
- *   PAGE/OK/BACK membuka daftar aksi layar itu di LCD yang sama,
- *   PAGE lagi kembali membaca. Tidak ada area mati.
+ * - Layar fitur: dirender setinggi LCD PERSIS (bukan ditanam 3x lalu
+ *   digeser offset seperti v3.14.6, itu penyebab konten kepotong,
+ *   overlay PAGE menutupi, dan area oranye kosong). D-pad mengirim
+ *   KeyEvent Android asli ke layar: atas/bawah/kiri/kanan memindah
+ *   fokus Compose (daftar ikut scroll sendiri), OK = DPAD_CENTER
+ *   mengaktifkan tombol/toggle/kolom teks terfokus, kiri/kanan pada
+ *   slider mengubah nilai. PAGE membuka daftar aksi Flipper layar
+ *   itu, PAGE/BACK kembali ke layar. Sentuh LCD tetap mati; keyboard
+ *   hanya muncul bila kolom teks dipilih eksplisit dengan OK.
  * - MENU lompat ke Lainnya, REFRESH muat ulang status + isi layar,
  *   PAGE lompat 8 item di daftar atau ganti baca/aksi di fitur.
  *
@@ -73,10 +80,11 @@ private val ShellLcdPale = Color(0xFFFFD9A0)
  * Standar/Liquid Glass memakai Scaffold lama persis semula.
  * Sentuh opsi mati di seluruh LCD, panel tombol di luar LCD.
  *
- * Batasan jujur: kontrol halus di dalam layar fitur (slider, kolom
- * teks, daftar per item) belum jadi item cursor; dialog popup tetap
- * diketuk; konten fitur lebih tinggi dari 3x LCD terpotong di mode
- * baca. Aksi utama, navigasi, dan keluar tema semua D-pad saja.
+ * Batasan jujur: dialog popup adalah window terpisah yang modal,
+ * panel D-pad tidak terjangkau selama dialog terbuka, jadi dialog
+ * dipilih dengan sentuh atau tombol Back HP. Indikator fokus adalah
+ * bawaan Material tiap kontrol. Selain itu semua layar fitur, daftar
+ * aplikasi, pencarian, form, toggle, dan slider terjangkau D-pad.
  */
 private data class FlipperItem(
     val label: String,
@@ -95,6 +103,7 @@ fun FlipperShell(route: Int, title: String, onRoute: (Int) -> Unit) {
     var reading by remember(route) { mutableStateOf(FlipperNav.isFeatureRoute(route)) }
     var scrollStep by remember(route) { mutableIntStateOf(0) }
     var refreshTick by remember { mutableIntStateOf(0) }
+    var focusTick by remember(route) { mutableIntStateOf(0) }
     var confirmItem by remember(route) { mutableStateOf<FlipperItem?>(null) }
 
     fun setStyle(style: Int) {
@@ -113,7 +122,10 @@ fun FlipperShell(route: Int, title: String, onRoute: (Int) -> Unit) {
         flipperItems(route, onRoute, ::setStyle, ::refresh, { mode ->
             ThemePrefs.mode = mode
             ThemePrefs.save(ctx)
-        }) { ThemePrefs.save(ctx) }
+        }, { ThemePrefs.save(ctx) }) {
+            reading = true
+            focusTick++
+        }
     }
     val confirmItems = confirmItem?.let { pending ->
         listOf(
@@ -143,6 +155,27 @@ fun FlipperShell(route: Int, title: String, onRoute: (Int) -> Unit) {
                 FlipperKey.Menu, FlipperKey.Refresh, FlipperKey.Page -> return
                 else -> Unit
             }
+        }
+        // Layar fitur: D-pad adalah KeyEvent asli, bukan cursor menu.
+        // BACK tidak didispatch: akan memicu BackHandler dan rekursi.
+        // BACK panel membuka daftar aksi lewat state machine di bawah.
+        if (showReader && key != FlipperKey.Page && key != FlipperKey.Menu &&
+            key != FlipperKey.Refresh && key != FlipperKey.Back
+        ) {
+            val code = when (key) {
+                FlipperKey.Up -> KeyEvent.KEYCODE_DPAD_UP
+                FlipperKey.Down -> KeyEvent.KEYCODE_DPAD_DOWN
+                FlipperKey.Left -> KeyEvent.KEYCODE_DPAD_LEFT
+                FlipperKey.Right -> KeyEvent.KEYCODE_DPAD_RIGHT
+                FlipperKey.Ok -> KeyEvent.KEYCODE_DPAD_CENTER
+                else -> 0
+            }
+            val activity = ctx as? Activity
+            if (activity != null && code != 0) {
+                activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+                activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+            }
+            return
         }
         val current = activeItems.getOrNull(safeCursor)
         val adjust = if (showReader) null else current?.adjust
@@ -284,7 +317,7 @@ fun FlipperShell(route: Int, title: String, onRoute: (Int) -> Unit) {
                     Text(
                         when {
                             confirmItem != null -> "KONFIRMASI"
-                            showReader -> "BACA: $title"
+                            showReader -> "LAYAR: $title"
                             route == 4 -> "PENGATURAN D-PAD"
                             route == 3 -> "SEMUA MENU"
                             else -> "MENU D-PAD"
@@ -298,7 +331,7 @@ fun FlipperShell(route: Int, title: String, onRoute: (Int) -> Unit) {
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        if (showReader) "geser $scrollStep/${FlipperNav.MAX_SCROLL_STEP}"
+                        if (showReader) "D-pad fokus, PAGE aksi"
                         else "${safeCursor + 1}/${activeItems.size}",
                         fontFamily = FontFamily.Monospace,
                         fontSize = 11.sp,
@@ -307,23 +340,9 @@ fun FlipperShell(route: Int, title: String, onRoute: (Int) -> Unit) {
                 }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     if (showReader) {
-                        FlipperFeatureReader(route, scrollStep, refreshTick) { onRoute(it) }
+                        FlipperFeatureScreen(route, refreshTick, focusTick) { onRoute(it) }
                     } else {
                         FlipperMenuList(activeItems, safeCursor, Modifier.fillMaxSize())
-                    }
-                    // Scanline LCD halus di atas konten, di bawah panel.
-                    Canvas(Modifier.fillMaxSize()) {
-                        var y = 0f
-                        val step = 7.dp.toPx()
-                        while (y < size.height) {
-                            drawLine(
-                                color = Color.Black.copy(alpha = 0.05f),
-                                start = Offset(0f, y),
-                                end = Offset(size.width, y),
-                                strokeWidth = 1f
-                            )
-                            y += step
-                        }
                     }
                 }
             }
@@ -342,7 +361,7 @@ fun FlipperShell(route: Int, title: String, onRoute: (Int) -> Unit) {
 
         FlipperDpadPanel(
             statusLabel = if (showReader) title else (activeItems.getOrNull(safeCursor)?.label ?: title),
-            hint = if (showReader) "atas/bawah geser" else "OK pilih",
+            hint = if (showReader) "fokus, OK aktifkan" else "OK pilih",
             onUp = { press(FlipperKey.Up) },
             onDown = { press(FlipperKey.Down) },
             onLeft = { press(FlipperKey.Left) },
@@ -357,50 +376,31 @@ fun FlipperShell(route: Int, title: String, onRoute: (Int) -> Unit) {
 }
 
 /**
- * Isi layar fitur memenuhi LCD dan digeser D-pad: konten dirender
- * setinggi 3x LCD lalu digeser naik per langkah (1/4 LCD), dengan
- * animasi halus dan indikator posisi di kanan.
+ * Layar fitur setinggi LCD persis. Konten mengelola scroll-nya sendiri
+ * (LazyColumn/verticalScroll di tiap layar), fokus awal diminta lalu
+ * dipindah ke elemen fokus pertama supaya D-pad langsung bekerja tanpa
+ * sentuh. Tidak ada overlay, tidak ada offset, tidak ada area kosong:
+ * latar pucat memenuhi LCD dan daftar mengisi sisa tinggi layar.
  */
 @Composable
-private fun FlipperFeatureReader(route: Int, scrollStep: Int, refreshTick: Int, onRoute: (Int) -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxSize().clip(RoundedCornerShape(bottomStart = 13.dp, bottomEnd = 13.dp))) {
-        val viewport = maxHeight
-        val targetOffset = -(viewport * FlipperNav.scrollFraction(scrollStep))
-        val offsetY by animateDpAsState(targetOffset, label = "flipper-reader-scroll")
-        Box(
-            Modifier.fillMaxWidth().height(viewport * 3).offset(y = offsetY)
-                .background(ShellLcdPale)
-        ) {
-            key(route, refreshTick) {
-                ScreenContent(route) { onRoute(it) }
-            }
+private fun FlipperFeatureScreen(route: Int, refreshTick: Int, focusTick: Int, onRoute: (Int) -> Unit) {
+    val focusRequester = remember(route) { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    LaunchedEffect(route, refreshTick, focusTick) {
+        runCatching { focusRequester.requestFocus() }
+        // Beri layar satu frame untuk compose, lalu fokus elemen pertama.
+        delay(60)
+        runCatching { focusManager.moveFocus(FocusDirection.Down) }
+    }
+    Box(
+        Modifier.fillMaxSize()
+            .clip(RoundedCornerShape(bottomStart = 13.dp, bottomEnd = 13.dp))
+            .background(ShellLcdPale)
+            .focusRequester(focusRequester)
+    ) {
+        key(route, refreshTick) {
+            ScreenContent(route) { onRoute(it) }
         }
-        // Indikator geser kanan: rel + pegangan posisi.
-        Box(
-            Modifier.align(Alignment.CenterEnd).padding(end = 4.dp)
-                .width(6.dp).height(viewport * 0.6f)
-                .clip(RoundedCornerShape(3.dp))
-                .background(ShellBlack.copy(alpha = 0.25f))
-        ) {
-            val fraction = scrollStep.toFloat() / FlipperNav.MAX_SCROLL_STEP
-            Box(
-                Modifier.fillMaxWidth().height(viewport * 0.18f)
-                    .offset(y = viewport * 0.42f * fraction)
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(ShellBlack)
-            )
-        }
-        Text(
-            "PAGE: aksi",
-            Modifier.align(Alignment.TopEnd).padding(8.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .background(ShellBlack)
-                .padding(horizontal = 8.dp, vertical = 3.dp),
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold,
-            fontSize = 10.sp,
-            color = ShellLcd
-        )
     }
 }
 
@@ -501,7 +501,8 @@ private fun flipperItems(
     setStyle: (Int) -> Unit,
     refresh: () -> Unit,
     setMode: (Int) -> Unit,
-    saveTheme: () -> Unit
+    saveTheme: () -> Unit,
+    onRead: () -> Unit = {}
 ): List<FlipperItem> {
     fun go(label: String, target: Int, sub: String = "", header: String? = null) =
         FlipperItem(label, sub, header = header) { onRoute(target) }
@@ -581,7 +582,17 @@ private fun flipperItems(
                 9 -> listOf("Kontrol Izin & Sensor" to 15, "Firewall" to 38, "Ad-blocker Hosts" to 39)
                 else -> emptyList()
             }
-            shortcuts.mapIndexed { index, (label, target) ->
+            listOf(
+                FlipperItem(
+                    "Kembali ke layar",
+                    "D-pad fokus elemen, OK aktifkan, kiri/kanan slider",
+                    header = "Layar ini"
+                ) { onRead() },
+                FlipperItem(
+                    "Cari / ketik di layar ini",
+                    "Kembali ke layar, fokus kolom teks dengan D-pad lalu OK",
+                ) { onRead() }
+            ) + shortcuts.mapIndexed { index, (label, target) ->
                 go(label, target, header = if (index == 0) "Aksi terkait" else null)
             } + tail()
         }
@@ -598,7 +609,8 @@ private fun flipperSettingsItems(
     setStyle: (Int) -> Unit,
     refresh: () -> Unit,
     setMode: (Int) -> Unit,
-    saveTheme: () -> Unit
+    saveTheme: () -> Unit,
+    onRead: () -> Unit = {}
 ): List<FlipperItem> {
     fun theme(label: String, style: Int) = FlipperItem(
         label,
