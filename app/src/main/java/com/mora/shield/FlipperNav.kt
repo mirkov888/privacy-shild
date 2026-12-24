@@ -37,6 +37,12 @@ object FlipperNav {
     /** Lompatan tombol PAGE di daftar menu/opsi. */
     const val PAGE_JUMP = 8
 
+    /** Sentuh LCD Flipper default NYALA (user 2026-12-24: aktifkan lagi touchscreen). */
+    const val TOUCH_DEFAULT = true
+
+    /** Overlay pemblokir sentuh LCD hanya dipasang bila saklar Sentuh LCD mati. */
+    fun lcdTouchBlocked(touchEnabled: Boolean): Boolean = !touchEnabled
+
     fun isTab(route: Int): Boolean = route in tabRoutes
 
     /**

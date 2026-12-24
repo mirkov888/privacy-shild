@@ -359,6 +359,8 @@ object ThemePrefs {
     var dynamicColor by mutableStateOf(false)
     /** Getar + suara clicky tombol Flipper (saklar di Pengaturan D-pad). */
     var flipperFeedback by mutableStateOf(true)
+    /** Sentuh LCD Flipper aktif (dual input sentuh + D-pad). Default nyala atas permintaan user 2026-12-24. */
+    var flipperTouch by mutableStateOf(FlipperNav.TOUCH_DEFAULT)
     private var loaded = false
 
     fun load(ctx: Context) {
@@ -370,6 +372,7 @@ object ThemePrefs {
         style = p.getInt("style", STYLE_STANDARD).coerceIn(STYLE_STANDARD, STYLE_FLIPPER)
         dynamicColor = p.getBoolean("dynamic", false)
         flipperFeedback = p.getBoolean("flipper_feedback", true)
+        flipperTouch = p.getBoolean("flipper_touch", FlipperNav.TOUCH_DEFAULT)
     }
 
     fun save(ctx: Context) {
@@ -379,6 +382,7 @@ object ThemePrefs {
             .putInt("style", style)
             .putBoolean("dynamic", dynamicColor)
             .putBoolean("flipper_feedback", flipperFeedback)
+            .putBoolean("flipper_touch", flipperTouch)
             .apply()
     }
 }

@@ -4,6 +4,7 @@ import android.app.Activity
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -71,14 +72,16 @@ private val ShellLcdPale = Color(0xFFFFD9A0)
  *   fokus Compose (daftar ikut scroll sendiri), OK = DPAD_CENTER
  *   mengaktifkan tombol/toggle/kolom teks terfokus, kiri/kanan pada
  *   slider mengubah nilai. PAGE membuka daftar aksi Flipper layar
- *   itu, PAGE/BACK kembali ke layar. Sentuh LCD tetap mati; keyboard
- *   hanya muncul bila kolom teks dipilih eksplisit dengan OK.
+ *   itu, PAGE/BACK kembali ke layar. Sentuh LCD AKTIF default
+ *   (dual input): tap/scroll/slider jari jalan bersama D-pad, tap
+ *   elemen memindah fokus/cursor ke elemen itu. Saklar "Sentuh LCD"
+ *   di Pengaturan Flipper bisa mematikan sentuh (perilaku v3.15).
  * - MENU lompat ke Lainnya, REFRESH muat ulang status + isi layar,
  *   PAGE lompat 8 item di daftar atau ganti baca/aksi di fitur.
  *
  * Pemisahan bersih: shell hanya dirender saat Flipper aktif; tema
  * Standar/Liquid Glass memakai Scaffold lama persis semula.
- * Sentuh opsi mati di seluruh LCD, panel tombol di luar LCD.
+ * Sentuh LCD aktif default, panel tombol di luar LCD tetap sentuh.
  *
  * Batasan jujur: dialog popup adalah window terpisah yang modal,
  * panel D-pad tidak terjangkau selama dialog terbuka, jadi dialog
@@ -117,7 +120,8 @@ fun FlipperShell(route: Int, title: String, onRoute: (Int) -> Unit) {
 
     val items = remember(
         route, Store.installed, Store.cfg, ThemePrefs.style, ThemePrefs.mode,
-        ThemePrefs.accent, ThemePrefs.dynamicColor, ThemePrefs.flipperFeedback
+        ThemePrefs.accent, ThemePrefs.dynamicColor, ThemePrefs.flipperFeedback,
+        ThemePrefs.flipperTouch
     ) {
         flipperItems(route, onRoute, ::setStyle, ::refresh, { mode ->
             ThemePrefs.mode = mode
@@ -143,6 +147,16 @@ fun FlipperShell(route: Int, title: String, onRoute: (Int) -> Unit) {
     val activeItems = confirmItems ?: items
     val safeCursor = FlipperNav.clampCursor(cursor, activeItems.size)
     val showReader = reading && confirmItem == null && FlipperNav.isFeatureRoute(route)
+
+    /** Aktivasi item daftar: dipakai OK D-pad dan tap sentuh, jalur sama persis. */
+    fun activateItem(item: FlipperItem) {
+        if (confirmItem == null && item.confirm != null) {
+            confirmItem = item
+            cursor = 0
+        } else {
+            item.action()
+        }
+    }
 
     fun press(key: FlipperKey) {
         if (confirmItem != null) {
@@ -188,12 +202,7 @@ fun FlipperShell(route: Int, title: String, onRoute: (Int) -> Unit) {
         when (effect) {
             is FlipperEffect.Activate -> {
                 val item = activeItems.getOrNull(effect.cursor) ?: return
-                if (confirmItem == null && item.confirm != null) {
-                    confirmItem = item
-                    cursor = 0
-                } else {
-                    item.action()
-                }
+                activateItem(item)
             }
             is FlipperEffect.RouteChanged -> {
                 if (state.route == route) {
@@ -279,6 +288,7 @@ fun FlipperShell(route: Int, title: String, onRoute: (Int) -> Unit) {
                             Box(
                                 Modifier.weight(1f)
                                     .clip(RoundedCornerShape(6.dp))
+                                    .clickable(enabled = ThemePrefs.flipperTouch) { onRoute(tabRoute) }
                                     .background(if (active) ShellBlack else ShellLcdSoft)
                                     .border(1.dp, ShellBlack, RoundedCornerShape(6.dp))
                                     .padding(vertical = 4.dp),
@@ -331,7 +341,10 @@ fun FlipperShell(route: Int, title: String, onRoute: (Int) -> Unit) {
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        if (showReader) "D-pad fokus, PAGE aksi"
+                        if (showReader) {
+                            if (ThemePrefs.flipperTouch) "sentuh + D-pad, PAGE aksi"
+                            else "D-pad fokus, PAGE aksi"
+                        }
                         else "${safeCursor + 1}/${activeItems.size}",
                         fontFamily = FontFamily.Monospace,
                         fontSize = 11.sp,
@@ -342,26 +355,44 @@ fun FlipperShell(route: Int, title: String, onRoute: (Int) -> Unit) {
                     if (showReader) {
                         FlipperFeatureScreen(route, refreshTick, focusTick) { onRoute(it) }
                     } else {
-                        FlipperMenuList(activeItems, safeCursor, Modifier.fillMaxSize())
-                    }
-                }
-            }
-            // Sentuh opsi mati di seluruh LCD; panel di luar LCD ini.
-            Box(
-                Modifier.fillMaxSize().pointerInput(Unit) {
-                    awaitPointerEventScope {
-                        while (true) {
-                            awaitPointerEvent(PointerEventPass.Initial)
-                                .changes.forEach { it.consume() }
+                        FlipperMenuList(
+                            activeItems, safeCursor, Modifier.fillMaxSize(),
+                            touchEnabled = ThemePrefs.flipperTouch
+                        ) { index ->
+                            // Tap memindah cursor ke item itu lalu aktivasi
+                            // jalur OK yang sama: lanjut D-pad dari situ.
+                            cursor = index
+                            activeItems.getOrNull(index)?.let { activateItem(it) }
                         }
                     }
                 }
-            )
+            }
+            // Sentuh LCD aktif default: tanpa overlay, layar fitur dan
+            // daftar menerima tap/scroll/slider jari native bersama
+            // D-pad. Overlay pemblokir hanya bila saklar Sentuh LCD
+            // dimatikan user (perilaku v3.15 D-pad saja).
+            if (FlipperNav.lcdTouchBlocked(ThemePrefs.flipperTouch)) {
+                Box(
+                    Modifier.fillMaxSize().pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                awaitPointerEvent(PointerEventPass.Initial)
+                                    .changes.forEach { it.consume() }
+                            }
+                        }
+                    }
+                )
+            }
         }
 
         FlipperDpadPanel(
             statusLabel = if (showReader) title else (activeItems.getOrNull(safeCursor)?.label ?: title),
-            hint = if (showReader) "fokus, OK aktifkan" else "OK pilih",
+            hint = when {
+                showReader && ThemePrefs.flipperTouch -> "sentuh/D-pad, OK aktifkan"
+                showReader -> "fokus, OK aktifkan"
+                ThemePrefs.flipperTouch -> "ketuk atau OK pilih"
+                else -> "OK pilih"
+            },
             onUp = { press(FlipperKey.Up) },
             onDown = { press(FlipperKey.Down) },
             onLeft = { press(FlipperKey.Left) },
@@ -410,7 +441,13 @@ private sealed interface FlipperRow {
 }
 
 @Composable
-private fun FlipperMenuList(items: List<FlipperItem>, cursor: Int, modifier: Modifier = Modifier) {
+private fun FlipperMenuList(
+    items: List<FlipperItem>,
+    cursor: Int,
+    modifier: Modifier = Modifier,
+    touchEnabled: Boolean = true,
+    onItemTap: (Int) -> Unit = {}
+) {
     val rows = remember(items) {
         buildList {
             var lastHeader: String? = null
@@ -443,6 +480,7 @@ private fun FlipperMenuList(items: List<FlipperItem>, cursor: Int, modifier: Mod
                     val selected = row.itemIndex == cursor
                     Row(
                         Modifier.fillMaxWidth()
+                            .clickable(enabled = touchEnabled) { onItemTap(row.itemIndex) }
                             .background(if (selected) ShellBlack else Color.Transparent)
                             .heightIn(min = 48.dp)
                             .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -585,12 +623,12 @@ private fun flipperItems(
             listOf(
                 FlipperItem(
                     "Kembali ke layar",
-                    "D-pad fokus elemen, OK aktifkan, kiri/kanan slider",
+                    "Sentuh atau D-pad fokus elemen, OK aktifkan, kiri/kanan slider",
                     header = "Layar ini"
                 ) { onRead() },
                 FlipperItem(
                     "Cari / ketik di layar ini",
-                    "Kembali ke layar, fokus kolom teks dengan D-pad lalu OK",
+                    "Kembali ke layar, ketuk kolom teks atau fokus D-pad lalu OK",
                 ) { onRead() }
             ) + shortcuts.mapIndexed { index, (label, target) ->
                 go(label, target, header = if (index == 0) "Aksi terkait" else null)
@@ -686,6 +724,19 @@ private fun flipperSettingsItems(
             }
         ) {
             ThemePrefs.flipperFeedback = !ThemePrefs.flipperFeedback
+            saveTheme()
+        },
+        FlipperItem(
+            "Sentuh LCD",
+            "Ketuk, geser daftar, slider jari di LCD. Mati = D-pad saja",
+            value = if (ThemePrefs.flipperTouch) "ON" else "OFF",
+            header = "Mode tampilan",
+            adjust = { delta ->
+                ThemePrefs.flipperTouch = delta > 0
+                saveTheme()
+            }
+        ) {
+            ThemePrefs.flipperTouch = !ThemePrefs.flipperTouch
             saveTheme()
         },
         switch("Pantau mikrofon/kamera/lokasi", "am_on"),

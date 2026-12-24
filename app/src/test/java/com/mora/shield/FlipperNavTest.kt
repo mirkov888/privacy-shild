@@ -187,6 +187,18 @@ class FlipperNavTest {
         assertEquals(3, state.route)
     }
 
+    @Test fun touchLcdDefaultOnAndOnlyBlockedWhenSwitchOff() {
+        // User 2026-12-24: aktifkan lagi touchscreen mode Flipper.
+        assertEquals(true, FlipperNav.TOUCH_DEFAULT)
+        assertEquals(false, FlipperNav.lcdTouchBlocked(touchEnabled = true))
+        assertEquals(true, FlipperNav.lcdTouchBlocked(touchEnabled = false))
+        // D-pad tetap jalan bersama sentuh: state machine tidak berubah.
+        val state = FlipperNav.openRoute(45)
+        val (next, effect) = FlipperNav.onKey(state, FlipperKey.Down, itemCount = 8)
+        assertEquals(state, next)
+        assertEquals(FlipperEffect.None, effect)
+    }
+
     @Test fun settingsAndTabsAreListsNotReading() {
         assertEquals(false, FlipperNav.isFeatureRoute(4))
         assertEquals(false, FlipperNav.openRoute(4).reading)
